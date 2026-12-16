@@ -94,60 +94,22 @@ function createDistortionPainter() {
   };
 }
 
-function easeBetween(value: number, start: number, end: number) {
-  const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
-  return t * t * (3 - 2 * t);
-}
-
-// Project one continuous colour ramp onto the faces of a rounded square.
-// A superellipse grows square corners as its exponent increases.
-function drawPortalWalls(ctx: CanvasRenderingContext2D, x: number, y: number,
-  radius: number, stops: ColorStop[], morph: number) {
-  const gradient = ctx.createLinearGradient(0, 0, 1, 0);
-  for (const [offset, shade] of stops) gradient.addColorStop(offset, shade);
-  const exponent = 2 + 22 * morph;
-  const slices = 64;
-  const point = (index: number) => {
-    const angle = index * Math.PI * 2 / slices;
-    const dx = Math.cos(angle), dy = Math.sin(angle);
-    const length = radius / (Math.abs(dx) ** exponent + Math.abs(dy) ** exponent) ** (1 / exponent);
-    return [dx * length, dy * length];
-  };
-  let a = point(0);
-  for (let i = 1; i <= slices; i++) {
-    const b = point(i);
-    ctx.save();
-    ctx.transform((a[0] + b[0]) / 2, (a[1] + b[1]) / 2,
-      (b[0] - a[0]) / 2, (b[1] - a[1]) / 2, x, y);
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(1, -1.025);
-    ctx.lineTo(1, 1.025);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-    a = b;
-  }
-}
-
 export function createOpeningRenderer(ctx: CanvasRenderingContext2D) {
   const grain = createOpeningGrain(ctx);
   const paintDistortion = createDistortionPainter();
 
-  return (width: number, height: number, travel: number, hue: number, progress: number, ripple?: Ripple, animate = true) => {
-    drawOpeningGradient(ctx, grain, paintDistortion, width, height, travel, hue, progress, animate, ripple);
+  return (width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0) => {
+    drawOpeningGradient(ctx, grain, paintDistortion, width, height, travel, hue, reveal, ripple, dim);
   };
 }
 
 function drawOpeningGradient(
   ctx: CanvasRenderingContext2D, grain: CanvasPattern | null,
   paintDistortion: ReturnType<typeof createDistortionPainter>,
-  width: number, height: number, travel: number, hue: number, progress: number, animate: boolean, ripple?: Ripple,
+  width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0,
 ) {
   const x = width / 2;
-  const y = height * (1 - .5 * (animate ? easeBetween(progress, 0, .33) : 0));
-  const morph = animate ? easeBetween(progress, .33, .69) : 0;
+  const y = height;
   const shortSide = Math.min(width, height);
   const reach = Math.hypot(x, y);
   // Geometric spacing makes the far bands narrower. Wrapping by one full
@@ -171,12 +133,8 @@ function drawOpeningGradient(
   }
   stops.push([1, color(...CREAM)]);
   for (const [offset, shade] of stops) banded.addColorStop(offset, shade);
-  if (morph > 0) {
-    drawPortalWalls(ctx, x, y, outerRadius, stops, morph);
-  } else {
-    ctx.fillStyle = banded;
-    ctx.fillRect(0, 0, width, height);
-  }
+  ctx.fillStyle = banded;
+  ctx.fillRect(0, 0, width, height);
   if (ripple) paintDistortion?.(ctx, x, y, outerRadius, stops, ripple);
 
   const depth = ctx.createRadialGradient(x, y, 0, x, y, shortSide * .16);
@@ -191,21 +149,19 @@ function drawOpeningGradient(
     ctx.fillRect(0, 0, width, height);
   }
 
-  if (progress > 0) {
-    ctx.fillStyle = 'rgba(18, 18, 22,' + (.84 * easeBetween(progress, .2, .76)) + ')';
+  if (dim > 0) {
+    ctx.fillStyle = 'rgba(18,18,22,' + .75 * dim * dim * (3 - 2 * dim) + ')';
     ctx.fillRect(0, 0, width, height);
-    const reveal = easeBetween(progress, .70, 1);
-    ctx.save();
+  }
+
+  if (reveal > 0) {
+    const radius = reach * 1.1 * reveal;
+    const aperture = ctx.createRadialGradient(x, y, radius * .92, x, y, radius);
+    aperture.addColorStop(0, '#000');
+    aperture.addColorStop(1, 'transparent');
     ctx.globalCompositeOperation = 'destination-out';
-    if (animate && reveal > 0) {
-      const radius = Math.max(width, height) * .54 * reveal;
-      ctx.beginPath();
-      ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * .065);
-      ctx.fillStyle = '#000';
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(0,0,0,' + reveal + ')';
+    ctx.fillStyle = aperture;
     ctx.fillRect(0, 0, width, height);
-    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
   }
 }
