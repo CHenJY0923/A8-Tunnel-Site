@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createOpeningRenderer } from './opening-gradient';
 
 const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
-const ENTRY_DURATION = 2000;
+const ENTRY_DURATION = 2500;
 const REDUCED_ENTRY_DURATION = 200;
 const PIXELS_PER_WHEEL_STEP = 100;
 const WHEEL_BURST_GAP = 80;
@@ -23,6 +23,8 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   const surface = useRef<HTMLElement>(null);
   const letterRow = useRef<HTMLSpanElement>(null);
   const startFlight = useRef<() => void>();
+  const readyRef = useRef(ready);
+  useEffect(() => { readyRef.current = ready; }, [ready]);
   const activated = useRef(false);
   const [entering, setEntering] = useState(false);
   const [letterPairs, setLetterPairs] = useState(0);
@@ -56,6 +58,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     const reduced = window.matchMedia(MOTION_PREFERENCE);
     let width = 1, height = 1;
     let frame = 0, previous = 0, lastPaint = 0, flightStarted: number | undefined;
+    let flightTime = 0;
     let travel = 0, hue = 0, wheelDrive = 0, wheelVelocity = 0;
     let shownPairs = 0, requestedPairs = 0, lastLetterChange = 0;
     let lastWheel = -Infinity, lastDirection = 0, growthDirection = 0;
@@ -72,7 +75,12 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       const dt = previous ? Math.min(34, now - previous) : 16;
       const animate = !reduced.matches;
       const duration = animate ? ENTRY_DURATION : REDUCED_ENTRY_DURATION;
-      const progress = flightStarted === undefined ? 0 : Math.max(0, Math.min(1, (now - flightStarted) / duration));
+      const flying = flightStarted !== undefined;
+      if (flightStarted !== undefined) {
+        const canReveal = readyRef.current || now - flightStarted > 8000;
+        flightTime = Math.min(flightTime + dt, duration * (canReveal ? 1 : .7));
+      }
+      const progress = flightTime / duration;
 
       if (animate) {
         const seconds = dt / 1000;
@@ -105,17 +113,20 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         ripple.y += (hover.y - ripple.y) * pointerFollow;
       }
 
-      const flying = flightStarted !== undefined;
       if (!lastPaint || flying || (animate && now - lastPaint >= 15)) {
         const flightTravel = animate ? 3.8 * progress ** 2 : 0;
-        const aperture = Math.max(0, (progress - .58) / .42);
-        const reveal = aperture ** 2 * (3 - 2 * aperture);
+        if (flying) {
+          const textProgress = animate ? Math.min(1, progress / .55) : progress;
+          opening.style.setProperty('--entry-text-scale', String(animate ? (1 - .98 * textProgress) ** 2 : 1));
+          opening.style.setProperty('--entry-text-opacity', String(1 - textProgress));
+        }
         render(width, height, animate ? travel + flightTravel : 0,
-          hue + flightTravel * HUE_DEGREES_PER_TRAVEL, reveal,
-          ripple.strength ? ripple : undefined);
+          hue + flightTravel * HUE_DEGREES_PER_TRAVEL * .24, progress,
+          ripple.strength ? ripple : undefined, animate);
         lastPaint = now;
       }
 
+      if (flying && progress >= 1) onComplete();
       if ((!activated.current && (animate || lettersPending)) || (flying && progress < 1)) {
         previous = now;
         scheduleDraw();
@@ -219,14 +230,12 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       opening.removeEventListener('wheel', wheel);
       reduced.removeEventListener('change', motionPreferenceChanged);
     };
-  }, []);
+  }, [onComplete]);
 
   useEffect(() => {
     if (!entering) return;
     startFlight.current?.();
-    const duration = window.matchMedia(MOTION_PREFERENCE).matches ? REDUCED_ENTRY_DURATION : ENTRY_DURATION;
-    const timer = setTimeout(onComplete, duration + 20);
-    return () => clearTimeout(timer);
+    if (!startFlight.current) onComplete();
   }, [entering, onComplete]);
 
   return <section ref={surface} className={'tunnel-opening' + (entering ? ' is-entering' : '')}
