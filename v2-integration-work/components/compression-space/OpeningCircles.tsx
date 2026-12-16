@@ -58,7 +58,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     let frame = 0, previous = 0, lastPaint = 0, flightStarted: number | undefined;
     let travel = 0, hue = 0, wheelDrive = 0, wheelVelocity = 0;
     let shownPairs = 0, requestedPairs = 0, lastLetterChange = 0;
-    let lastPixelWheel = -Infinity, pixelDirection = 0;
+    let lastWheel = -Infinity, lastDirection = 0, growthDirection = 0;
     let pixelStep = PIXELS_PER_WHEEL_STEP, partialPixelStep = 0;
     let pointer: { x: number; y: number } | undefined;
     const ripple = { x: 0, y: 0, radius: 0, strength: 0 };
@@ -172,12 +172,15 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         wheelDrive = Math.max(-6, Math.min(6, wheelDrive + distance / WHEEL_MOMENTUM_SECONDS));
       }
 
+      // Either direction can start the row. Keep that choice until a new
+      // gesture at the center so an inertial tail cannot regrow the letters.
+      const newGesture = event.timeStamp - lastWheel > WHEEL_BURST_GAP;
+      if (!requestedPairs && newGesture) growthDirection = direction;
       let steps = 1;
       if (mode === 0) {
-        const now = event.timeStamp;
         // An isolated wheel tick always counts. Closely spaced pixel events
         // accumulate so a trackpad gesture does not add a pair on every event.
-        if (now - lastPixelWheel > WHEEL_BURST_GAP || direction !== pixelDirection) {
+        if (newGesture || direction !== lastDirection) {
           pixelStep = pixels >= 40 ? Math.min(160, pixels) : PIXELS_PER_WHEEL_STEP;
           partialPixelStep = 0;
         } else {
@@ -185,10 +188,11 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
           steps = Math.floor(partialPixelStep / pixelStep);
           partialPixelStep -= steps * pixelStep;
         }
-        lastPixelWheel = now;
-        pixelDirection = direction;
       }
-      requestedPairs = Math.max(0, Math.min(Math.ceil(width / 20), requestedPairs + direction * steps));
+      lastWheel = event.timeStamp;
+      lastDirection = direction;
+      const pairChange = direction === growthDirection ? steps : -steps;
+      requestedPairs = Math.max(0, Math.min(Math.ceil(width / 20), requestedPairs + pairChange));
       scheduleDraw();
     };
     opening.addEventListener('pointermove', move);
