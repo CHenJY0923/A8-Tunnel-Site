@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createOpeningRenderer } from './opening-gradient';
 
 const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
 const ENTRY_DURATION = 2000;
 const REDUCED_ENTRY_DURATION = 200;
+const WHEEL_PIXELS_PER_TRAVEL = 560;
+const WHEEL_PIXELS_PER_LETTER_PAIR = 74;
 
 export default function OpeningCircles({ ready, onEnter, onComplete }: {
   ready: boolean;
@@ -13,15 +15,30 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLElement>(null);
+  const letterRow = useRef<HTMLSpanElement>(null);
   const startFlight = useRef<() => void>();
   const activated = useRef(false);
   const [entering, setEntering] = useState(false);
-  const enter = () => {
+  const [letterPairs, setLetterPairs] = useState(0);
+  const enter = useCallback(() => {
     if (activated.current) return;
     activated.current = true;
     setEntering(true);
     onEnter();
-  };
+  }, [onEnter]);
+
+  useEffect(() => {
+    const row = letterRow.current!;
+    const opening = surface.current!;
+    const observer = new ResizeObserver(() => {
+      if (row.childElementCount > 1 && row.getBoundingClientRect().width > opening.clientWidth) {
+        enter();
+      }
+    });
+    observer.observe(row);
+    observer.observe(opening);
+    return () => observer.disconnect();
+  }, [enter]);
 
   useEffect(() => {
     const el = canvas.current!;
@@ -34,6 +51,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     let width = 1, height = 1;
     let frame = 0, previous = 0, flightStarted: number | undefined;
     let travel = 0, targetTravel = 0;
+    let shownPairs = 0;
     let pointer: { x: number; y: number } | undefined;
     const ripple = { x: 0, y: 0, radius: 0, strength: 0 };
 
@@ -49,6 +67,15 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       const moving = Math.abs(targetTravel - travel) > .0001;
       const follow = reduced.matches || !moving ? 1 : 1 - Math.exp(-dt / 105);
       travel += (targetTravel - travel) * follow;
+
+      if (!activated.current) {
+        const requestedPairs = Math.floor(travel * WHEEL_PIXELS_PER_TRAVEL / WHEEL_PIXELS_PER_LETTER_PAIR);
+        const pairs = Math.min(Math.ceil(width / 20), requestedPairs);
+        if (pairs !== shownPairs) {
+          shownPairs = pairs;
+          setLetterPairs(pairs);
+        }
+      }
 
       const hover = reduced.matches || activated.current ? undefined : pointer;
       const targetStrength = hover ? 1 : 0;
@@ -112,7 +139,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       event.preventDefault();
       if (activated.current) return;
       const delta = event.deltaY * (mode === 1 ? 16 : mode === 2 ? height : 1);
-      targetTravel += Math.max(-400, Math.min(400, delta)) / 560;
+      targetTravel = Math.max(0, targetTravel + Math.max(-400, Math.min(400, delta)) / WHEEL_PIXELS_PER_TRAVEL);
       scheduleDraw();
     };
     opening.addEventListener('pointermove', move);
@@ -150,7 +177,10 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     <canvas ref={canvas} aria-hidden="true"/>
     <h1 className="tunnel-opening-title" aria-label="Tunnel.zip">
       <span aria-hidden="true">Tunn</span>
-      <span aria-hidden="true">n</span>
+      <span ref={letterRow} className="tunnel-opening-letters" aria-hidden="true">
+        {Array.from({ length: letterPairs * 2 + 1 }, (_, index) =>
+          index === letterPairs ? <b key={index}>n</b> : <span key={index}>n</span>)}
+      </span>
       <span aria-hidden="true">nnel</span>
       <span aria-hidden="true">zip</span>
     </h1>
