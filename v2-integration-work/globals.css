@@ -2431,7 +2431,7 @@ html body *{font-family:Arial,'Source Han Sans Regular','Microsoft YaHei',sans-s
 .tunnel-opening-title{position:absolute;inset:0;margin:0;text-align:center;font:700 clamp(27px,6.45dvh,58px)/1 Arial,Helvetica,sans-serif;color:#fff;text-shadow:0 1px 8px #0004;pointer-events:none;transition:opacity .25s ease}
 .tunnel-opening-title>span{position:absolute;left:0;right:0;transform:translateY(-50%)}
 .tunnel-opening-title>span:nth-child(1){top:7%}
-.tunnel-opening-title>.tunnel-opening-letters{top:34.5%;left:50%;right:auto;width:max-content;transform:translate(-50%,-50%);display:flex;gap:.22em;font-weight:400}
+.tunnel-opening-title>.tunnel-opening-letters{top:34.5%;left:50%;right:auto;width:max-content;transform:translate(-50%,-50%);display:flex;gap:.22em}
 .tunnel-opening-title>span:nth-child(3){top:60%}
 .tunnel-opening-title>span:nth-child(4){top:min(94%,calc(100% - .55em))}
 .tunnel-opening-enter{position:absolute;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;cursor:pointer;touch-action:none}

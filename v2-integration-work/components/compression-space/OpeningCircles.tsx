@@ -6,7 +6,10 @@ const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
 const ENTRY_DURATION = 2000;
 const REDUCED_ENTRY_DURATION = 200;
 const WHEEL_PIXELS_PER_TRAVEL = 560;
-const WHEEL_PIXELS_PER_LETTER_PAIR = 74;
+const WHEEL_PIXELS_PER_LETTER = 37;
+const LETTER_INTERVAL = 42;
+const IDLE_HUE_DEGREES_PER_MS = .006;
+const HUE_DEGREES_PER_TRAVEL = 90;
 
 export default function OpeningCircles({ ready, onEnter, onComplete }: {
   ready: boolean;
@@ -19,7 +22,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   const startFlight = useRef<() => void>();
   const activated = useRef(false);
   const [entering, setEntering] = useState(false);
-  const [letterPairs, setLetterPairs] = useState(0);
+  const [letterCount, setLetterCount] = useState(1);
   const enter = useCallback(() => {
     if (activated.current) return;
     activated.current = true;
@@ -49,9 +52,10 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     const render = createOpeningRenderer(ctx);
     const reduced = window.matchMedia(MOTION_PREFERENCE);
     let width = 1, height = 1;
-    let frame = 0, previous = 0, flightStarted: number | undefined;
+    let frame = 0, previous = 0, lastPaint = 0, flightStarted: number | undefined;
     let travel = 0, targetTravel = 0;
-    let shownPairs = 0;
+    let idleHue = 0, scrollHue = 0;
+    let shownLetters = 1, lastLetterChange = 0;
     let pointer: { x: number; y: number } | undefined;
     const ripple = { x: 0, y: 0, radius: 0, strength: 0 };
 
@@ -62,25 +66,33 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     const draw = (now: number) => {
       frame = 0;
       const dt = previous ? Math.min(34, now - previous) : 16;
-      const duration = reduced.matches ? REDUCED_ENTRY_DURATION : ENTRY_DURATION;
+      const animate = !reduced.matches;
+      const duration = animate ? ENTRY_DURATION : REDUCED_ENTRY_DURATION;
       const progress = flightStarted === undefined ? 0 : Math.max(0, Math.min(1, (now - flightStarted) / duration));
       const moving = Math.abs(targetTravel - travel) > .0001;
-      const follow = reduced.matches || !moving ? 1 : 1 - Math.exp(-dt / 105);
+      const follow = animate && moving ? 1 - Math.exp(-dt / 105) : 1;
       travel += (targetTravel - travel) * follow;
 
-      if (!activated.current) {
-        const requestedPairs = Math.floor(travel * WHEEL_PIXELS_PER_TRAVEL / WHEEL_PIXELS_PER_LETTER_PAIR);
-        const pairs = Math.min(Math.ceil(width / 20), requestedPairs);
-        if (pairs !== shownPairs) {
-          shownPairs = pairs;
-          setLetterPairs(pairs);
-        }
+      // Color follows the continuous wheel input, independently of the
+      // whole letters that can appear on any given frame.
+      const targetHue = targetTravel * HUE_DEGREES_PER_TRAVEL;
+      const changingHue = Math.abs(targetHue - scrollHue) > .01;
+      scrollHue += (targetHue - scrollHue) * (animate && changingHue ? 1 - Math.exp(-dt / 185) : 1);
+      if (animate) idleHue = (idleHue + dt * IDLE_HUE_DEGREES_PER_MS) % 360;
+
+      const requestedLetters = 1 + Math.floor(targetTravel * WHEEL_PIXELS_PER_TRAVEL / WHEEL_PIXELS_PER_LETTER);
+      const targetLetters = Math.min(Math.ceil(width / 12) + 1, requestedLetters);
+      const lettersPending = !activated.current && shownLetters !== targetLetters;
+      if (lettersPending && now - lastLetterChange >= LETTER_INTERVAL) {
+        shownLetters += Math.sign(targetLetters - shownLetters);
+        lastLetterChange = now;
+        setLetterCount(shownLetters);
       }
 
-      const hover = reduced.matches || activated.current ? undefined : pointer;
+      const hover = animate && !activated.current ? pointer : undefined;
       const targetStrength = hover ? 1 : 0;
       const settling = Math.abs(targetStrength - ripple.strength) > .005;
-      const strengthFollow = reduced.matches || !settling ? 1 : 1 - Math.exp(-dt / 82);
+      const strengthFollow = animate && settling ? 1 - Math.exp(-dt / 82) : 1;
       ripple.strength += (targetStrength - ripple.strength) * strengthFollow;
       const shifting = !!hover && Math.hypot(hover.x - ripple.x, hover.y - ripple.y) > .2;
       if (hover) {
@@ -89,13 +101,19 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         ripple.y += (hover.y - ripple.y) * pointerFollow;
       }
 
-      const position = travel + 3.8 * progress ** 2;
-      const aperture = Math.max(0, (progress - .58) / .42);
-      const reveal = aperture ** 2 * (3 - 2 * aperture);
-      render(width, height, reduced.matches ? 0 : position, (reduced.matches ? travel : position) * 90,
-        reveal, ripple.strength ? ripple : undefined);
+      const flying = flightStarted !== undefined;
+      // The slow idle color only needs about 30 paints per second.
+      if (!lastPaint || moving || changingHue || settling || shifting || flying || (animate && now - lastPaint >= 31)) {
+        const flightTravel = animate ? 3.8 * progress ** 2 : 0;
+        const aperture = Math.max(0, (progress - .58) / .42);
+        const reveal = aperture ** 2 * (3 - 2 * aperture);
+        render(width, height, animate ? travel + flightTravel : 0,
+          idleHue + scrollHue + flightTravel * HUE_DEGREES_PER_TRAVEL, reveal,
+          ripple.strength ? ripple : undefined);
+        lastPaint = now;
+      }
 
-      if ((!reduced.matches && (moving || settling || shifting)) || (flightStarted !== undefined && progress < 1)) {
+      if ((!activated.current && (animate || lettersPending)) || (flying && progress < 1)) {
         previous = now;
         scheduleDraw();
       } else {
@@ -113,6 +131,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       el.width = Math.max(1, Math.floor(width * dpr));
       el.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0);
+      lastPaint = 0;
       scheduleDraw();
     };
     const observer = new ResizeObserver(resize);
@@ -178,8 +197,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     <h1 className="tunnel-opening-title" aria-label="Tunnel.zip">
       <span aria-hidden="true">Tunn</span>
       <span ref={letterRow} className="tunnel-opening-letters" aria-hidden="true">
-        {Array.from({ length: letterPairs * 2 + 1 }, (_, index) =>
-          index === letterPairs ? <b key={index}>n</b> : <span key={index}>n</span>)}
+        {Array.from({ length: letterCount }, (_, index) => <span key={index}>n</span>)}
       </span>
       <span aria-hidden="true">nnel</span>
       <span aria-hidden="true">zip</span>
