@@ -10,7 +10,7 @@ export function SceneAssetReady({ id, onReady }: { id: string; onReady: (id: str
   return null;
 }
 
-/** Reveal after assets, shaders, fonts, HTML images and scene placement are ready. */
+/** Reveal after assets, shaders, HTML images and scene placement are ready. */
 export default function SceneReady({ ready = true, imageSelector, imageCount = 0, movingScene = false }: {
   ready?: boolean;
   imageSelector?: string;
@@ -35,11 +35,14 @@ export default function SceneReady({ ready = true, imageSelector, imageCount = 0
       return;
     }
     let cancelled = false;
-    Promise.all([gl.compileAsync(scene, camera), document.fonts.ready]).then(() => {
+    // The moving scenes use font-display: swap. A slow font download should
+    // not hold up an already rendered search or tunnel scene.
+    const fonts = movingScene ? Promise.resolve() : document.fonts.ready;
+    Promise.all([gl.compileAsync(scene, camera), fonts]).then(() => {
       if (!cancelled) compiled.current = true;
     }).catch((error) => { console.error('Tunnel scene preparation failed', error); });
     return () => { cancelled = true; };
-  }, [ready, gl, scene, camera, imageSelector]);
+  }, [ready, gl, scene, camera, imageSelector, movingScene]);
 
   useFrame(() => {
     if (finished.current || !ready || !compiled.current) return;
