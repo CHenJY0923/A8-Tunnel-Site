@@ -3,6 +3,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type Mutab
 import {Canvas,useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import type {ArchiveDestination} from './archive-destinations';
+import type {Case} from './model-tuned';
 import {cachedFifthPreview,loadFifthPreview,warmFifthPreviews,type FifthPreview} from './fifth-preview-cache';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import type {Motion} from './WorldTuned';
@@ -13,7 +14,7 @@ import {initialPortalClip,TRAVEL_DISTANCE,type PortalAnchor,type TransitState} f
 import './fifth-space.css';
 import {FIFTH_HOVER,coverUV,isForegroundFrame} from './fifth-hover-layers';
 import {createFramePicker} from './fifth-picking';
-import {SCALE_KEYWORDS,clueLayout,clueFrameCapacity,CLUE_DENSITY,CLUE_SECONDS,type ClueScale} from './fifth-clue';
+import {clueLayout,clueFrameCapacity,CLUE_DENSITY,CLUE_SECONDS,type ClueScale} from './fifth-clue';
 import ClueRelations from './ClueRelations';
 import ClueExplorer from './ClueExplorer';
 import {ArchiveDetailCard} from './ArchiveChrome';
@@ -381,19 +382,20 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   </>;
 }
 
-export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered}:{items:ArchiveDestination[]|null;
+export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,onClose,onCovered}:{items:ArchiveDestination[]|null;archiveEntries:Case[];
   anchor:PortalAnchor|null;motion:MutableRefObject<Motion>;
   onClose:()=>void;onCovered:()=>void;onNavigate:(item:ArchiveDestination)=>void}){
   const wake=useRef<()=>void>(()=>{});
   const root=useRef<HTMLDivElement>(null),input=useRef<Input>({x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0});
   const [active,setActive]=useState<ArchiveFrame|null>(null);
-  const [detail,setDetail]=useState<ArchiveDestination|null>(null);
+  const [detail,setDetail]=useState<Case|null>(null);
   const [detailPhase,setDetailPhase]=useState<'opening'|'open'|'closing'>('opening');
   const detailRef=useRef(false);detailRef.current=!!detail;
-  const inspect=useCallback((item:ArchiveDestination)=>{
+  const inspectEntry=useCallback((entry:Case)=>{
     input.current.inside=false;input.current.click=false;input.current.manual=null;
-    setDetail(item);setDetailPhase('opening');
+    setDetail(entry);setDetailPhase('opening');
   },[]);
+  const inspect=useCallback((item:ArchiveDestination)=>inspectEntry(item.entry),[inspectEntry]);
   useEffect(()=>{
     if(!detail||detailPhase==='open')return;
     const timer=setTimeout(()=>detailPhase==='closing'?setDetail(null):setDetailPhase('open'),560);
@@ -548,10 +550,9 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
     </div>}
     {mode==='clue'&&arrived&&<button type="button" className="fifth-clue-explore-link" onClick={()=>scrollToExplorer()}>向下滚动，沿尺子展开线索</button>}
     {mode==='clue'&&arrived&&items&&<div ref={explorer} className="clue-explorer-host">
-      <ClueExplorer key={clueScale} items={items} scale={clueScale}
-        keyword={SCALE_KEYWORDS[clueScale].includes(explorerKeyword)?explorerKeyword:SCALE_KEYWORDS[clueScale][0]}
+      <ClueExplorer entries={archiveEntries} keyword={explorerKeyword}
         onKeyword={value=>{setExplorerKeyword(value);setPinned(value);setKeywordHover(null);}}
-        onInspect={inspect} onReturn={()=>root.current?.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}/>
+        onInspect={inspectEntry} onReturn={()=>root.current?.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}/>
     </div>}
     {previewSettingsOpen&&<aside className="fifth-preview-controls" id="fifth-preview-controls" aria-label="预览图片设置">
       <div className="fifth-preview-controls-heading"><span>预览图片设置</span>
@@ -574,7 +575,7 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
     </div>
     <p className="fifth-space-hint">{mode==='clue'?'悬停预览 · 滚轮下滑探索线索 · Shift+滚轮选择纵深':'悬停预览 · 滚轮推拉 · Shift+滚轮选择纵深'}</p>
     {detail&&<div className="fifth-detail-host" onClick={event=>event.stopPropagation()}>
-      <ArchiveDetailCard entry={detail.entry} phase={detailPhase} origin={{x:0,y:0}} theme={clueNight?'night':'day'}
+      <ArchiveDetailCard entry={detail} phase={detailPhase} origin={{x:0,y:0}} theme={clueNight?'night':'day'}
         onClose={()=>setDetailPhase('closing')}
         onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;
           if(detailPhase==='closing')setDetail(null);else setDetailPhase('open');}}/>

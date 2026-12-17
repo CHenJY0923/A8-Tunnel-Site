@@ -104,12 +104,6 @@
 }
 @media(max-width:650px){.search-app .search-common-clues:not(:empty){bottom:54px}}
 
-.search-related-preview {
-  position:absolute;
-  z-index:10;
-  object-fit:cover;
-  pointer-events:none;
-}
 .search-app[data-theme] .search-filters{
   background:var(--page-bg);
   -webkit-backdrop-filter:none;
@@ -128,12 +122,6 @@
   background: #fff200;
   border-color: #fff200;
   color: #191919;
-}
-.search-related-previews {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
 }
 .search-app .search-common-clues:not(:empty) {
   max-width: min(700px, calc(100% - 2 * var(--edge)));

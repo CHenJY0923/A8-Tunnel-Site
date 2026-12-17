@@ -109,8 +109,8 @@ function drawOpeningGradient(
   width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0, flight = 0,
 ) {
   const x = width / 2;
-  const rise=Math.min(1,flight/.75);
-  const y = height*(1-.5*rise*rise*(3-2*rise));
+  // Keep the projection centre on the bottom edge throughout the flight.
+  const y = height;
   const shortSide = Math.min(width, height);
   const reach = Math.hypot(x, y);
   // Geometric spacing makes the far bands narrower. Wrapping by one full

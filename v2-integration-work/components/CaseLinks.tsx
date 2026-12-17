@@ -2,12 +2,10 @@ import {useEffect,useMemo,type MutableRefObject} from 'react';
 import {useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 
-import {cachedFifthPreview} from './compression-space/fifth-preview-cache';
-
-type Case={id:string;image:string;title:string;tags:string[];tunnelTypes?:string[]};
+type Case={id:string;title:string;tags:string[];tunnelTypes?:string[]};
 
 type Card={x:number;y:number;w:number;h:number;z:number;entry:Case;hot:boolean};
-type Segment={a:Card;b:Card;x:number;y:number;dx:number;dy:number;length:number;score:number;label:string;key:string};
+type Segment={a:Card;b:Card;x:number;y:number;dx:number;dy:number;length:number;label:string;key:string};
 
 // A category alone is too broad. A visible pair must share at least two
 // keywords, or one keyword and the same tunnel type.
@@ -41,8 +39,8 @@ type RelatedCase = { entry: Case; clues: string[] };
 
 const MAX_RELATED_CASES = 3;
 
-// Rank once from catalogue metadata. Scrolling can change how a destination
-// is drawn, but its ID and the reason for the link stay the same.
+// Rank catalogue matches once. Hover selects from that fixed order using only
+// photographs currently on screen.
 function buildRelations(entries: Case[]) {
   const frequency = new Map<string, number>();
   for (const entry of entries) {
@@ -59,12 +57,11 @@ function buildRelations(entries: Case[]) {
       const score = tags.length * 2 + Number(!!sharedType) + rarity;
       return [{entry, clues, score}];
     }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
-    const strong = ranked.filter(match => match.clues.length >= 2);
-    return [source.id, (strong.length ? strong : ranked.slice(0, 1)).slice(0, MAX_RELATED_CASES)];
+    return [source.id, ranked];
   }));
 }
 
-function makeSegment(a: Card, b: Card, clues: string[], score = 0): Segment | undefined {
+function makeSegment(a: Card, b: Card, clues: string[]): Segment | undefined {
   const vx = b.x - a.x;
   const vy = b.y - a.y;
   const edge = (card: Card) => Math.min((card.w + 2) / Math.abs(vx), (card.h + 2) / Math.abs(vy));
@@ -76,7 +73,7 @@ function makeSegment(a: Card, b: Card, clues: string[], score = 0): Segment | un
   const dx = vx * (to - from);
   const dy = vy * (to - from);
   return {
-    a, b, x, y, dx, dy, length: Math.hypot(dx, dy), score,
+    a, b, x, y, dx, dy, length: Math.hypot(dx, dy),
     label: clues.join(' · '),
     key: [a.entry.id, b.entry.id].sort().join('|'),
   };
@@ -86,7 +83,7 @@ function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limi
   const byId = new Map(cards.map(card => [card.entry.id, card]));
   const candidates: Segment[] = [];
   for (const a of cards) {
-    for (const match of relations.get(a.entry.id) ?? []) {
+    for (const match of relations.get(a.entry.id)?.slice(0, MAX_RELATED_CASES) ?? []) {
       const b = byId.get(match.entry.id);
       if (!b || Math.abs(a.z - b.z) > 13) continue;
       const segment = makeSegment(a, b, match.clues);
@@ -109,40 +106,6 @@ function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limi
   return chosen;
 }
 
-function previewLink(source: Card, match: RelatedCase, cards: Card[], chosen: Segment[], size: {width: number; height: number}) {
-  const w = size.width < 650 ? 21 : 31;
-  const h = w * .76;
-  const header = size.width <= 800 ? 116 : 76;
-  let best: Segment | undefined;
-
-  for (let i = 0; i < 12; i++) {
-    const angle = i * Math.PI / 6;
-    const x = THREE.MathUtils.clamp(source.x + Math.cos(angle) * (source.w + w + 64), w + 8 - size.width / 2, size.width / 2 - w - 8);
-    const y = THREE.MathUtils.clamp(source.y + Math.sin(angle) * (source.h + h + 64), h + 48 - size.height / 2, size.height / 2 - h - header);
-    const target = { entry: match.entry, x, y, w, h, z: source.z, hot: false };
-    if (chosen.some(({b}) => Math.abs(b.x - x) < b.w + w + 5 && Math.abs(b.y - y) < b.h + h + 5)) continue;
-    const segment = makeSegment(source, target, match.clues);
-    if (!segment) continue;
-    const overlaps = cards.filter(card => card !== source && Math.abs(card.x - x) < card.w + w + 5 && Math.abs(card.y - y) < card.h + h + 5).length;
-    const intersections = chosen.filter(other => crosses(segment, other)).length;
-    segment.score = overlaps * 150 + intersections * 100 + Math.abs(48 - segment.length);
-    if (!best || segment.score < best.score) best = segment;
-  }
-  return best;
-}
-
-function showPreview(image: HTMLImageElement, card: Card, size: {width: number; height: number}) {
-  const src = cachedFifthPreview(card.entry)?.src || card.entry.image;
-  if (image.getAttribute('src') !== src) image.src = src;
-  image.alt = card.entry.title;
-  image.dataset.caseId = card.entry.id;
-  image.style.left = (size.width / 2 + card.x - card.w) + 'px';
-  image.style.top = (size.height / 2 - card.y - card.h) + 'px';
-  image.style.width = (card.w * 2) + 'px';
-  image.style.height = (card.h * 2) + 'px';
-  image.hidden = false;
-}
-
 // A single draw call for all hairlines. Coverage at both edges is smoothed
 // in CSS pixels, including displays where native WebGL lines round up to 1px.
 const vertex=`attribute vec2 style;
@@ -155,7 +118,7 @@ void main(){
   gl_FragColor=vec4(mix(vec3(.18,.23,.28),vec3(.93,.95,1.),night),a*vStyle.y);
 }`;
 
-export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Case[];preview:MutableRefObject<HTMLDivElement|null>;group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
+export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
   const invalidate=useThree(s=>s.invalidate);
   const relations = useMemo(() => buildRelations(entries), [entries]);
   const lines=useMemo(()=>{
@@ -174,8 +137,7 @@ export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Ca
   useEffect(()=>{
     invalidate();
     if(!enabled&&note.current)note.current.textContent='';
-    if (!enabled && preview.current) preview.current.hidden = true;
-  },[night,enabled,invalidate,note,preview]);
+  },[night,enabled,invalidate,note]);
   useFrame(({camera,size},dt)=>{
     if(!group.current||!enabled)return;
     const {byId,positions,style,geometry,uniforms}=lines;
@@ -190,41 +152,43 @@ export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Ca
       const focal=size.height*camera.projectionMatrix.elements[5]*.5/z;
       const x=p.x*focal,y=p.y*focal,w=mesh.scale.x*focal*.5,h=mesh.scale.y*focal*.5;
       const hot=mesh.userData.hovered;
-      if(!hot&&(mesh.userData.fade<.3||Math.abs(x)+w>size.width*.5-5||Math.abs(y)+h>size.height*.5-6))continue;
+      if (mesh.userData.fade < .12 && !hot) continue;
+      if (Math.abs(x) - w >= size.width / 2 || Math.abs(y) - h >= size.height / 2) continue;
       cards.push({x,y,w,h,z,entry,hot});
     }
     const hot = cards.find(card => card.hot);
+    const idle = idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32));
     const chosen: Segment[] = [];
-    const images = preview.current?.querySelectorAll('img');
-    let visiblePreviews = 0;
     if (hot) {
-      const fixedMatches = relations.get(hot.entry.id) ?? [];
-      const byId = new Map(cards.map(card => [card.entry.id, card]));
-      for (const match of fixedMatches) {
-        const target = byId.get(match.entry.id);
-        const direct = target && makeSegment(hot, target, match.clues);
-        if (direct && direct.length >= 8 && !cards.some(card => card !== hot && card !== target && intersects(direct, card))) {
-          chosen.push(direct);
-          continue;
-        }
-        const fallback = previewLink(hot, match, cards, chosen, size);
-        const image = images?.[visiblePreviews];
-        if (fallback && image) {
-          chosen.push(fallback);
-          showPreview(image, fallback.b, size);
-          visiblePreviews++;
-        }
+      // Keep an existing visible connection when entering hover. Fill any
+      // remaining slots in catalogue order using the actual visible meshes.
+      const previous = idle.find(segment => segment.a === hot || segment.b === hot);
+      if (previous) chosen.push(previous);
+      const onScreen = new Map(cards.map(card => [card.entry.id, card]));
+      for (const match of relations.get(hot.entry.id) ?? []) {
+        if (chosen.length >= MAX_RELATED_CASES) break;
+        const target = onScreen.get(match.entry.id);
+        if (!target || chosen.some(link => link.a === target || link.b === target)) continue;
+        const direct = makeSegment(hot, target, match.clues);
+        if (!direct || direct.length < 8) continue;
+        // Both endpoints must actually be in view, including when a photo is
+        // partly cropped by the viewport.
+        const halfWidth = size.width / 2;
+        const halfHeight = size.height / 2;
+        if (Math.max(Math.abs(direct.x), Math.abs(direct.x + direct.dx)) >= halfWidth
+          || Math.max(Math.abs(direct.y), Math.abs(direct.y + direct.dy)) >= halfHeight) continue;
+        if (cards.some(card => card !== hot && card !== target && intersects(direct, card))) continue;
+        chosen.push(direct);
       }
-      // Keep the list of related titles fixed even if a tightly framed view
-      // has no room for every thumbnail near the hovered photograph.
-      const label = fixedMatches.map(({ entry, clues }) => entry.title + '（' + clues.join(' · ') + '）').join(' / ');
+      const label = chosen.map(link => {
+        const target = link.a === hot ? link.b : link.a;
+        return target.entry.title + '（' + link.label + '）';
+      }).join(' / ');
       if (note.current && note.current.textContent !== label) note.current.textContent = label;
     } else {
-      chosen.push(...idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32)));
+      chosen.push(...idle);
       if (note.current?.textContent) note.current.textContent = '';
     }
-    if (preview.current) preview.current.hidden = visiblePreviews === 0;
-    images?.forEach((image, index) => { if (index >= visiblePreviews) image.hidden = true; });
     const next=new Map<string,number>();
     let n=0;
     for(const s of chosen){

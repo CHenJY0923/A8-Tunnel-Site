@@ -763,7 +763,7 @@ const ArchivePlane = memo(function ArchivePlane(props: {
 });
 
 function SphereGroup({
-  note,preview,night,archive,reducedMotion,
+  note,night,archive,reducedMotion,
   layout,
   state,
   introId,
@@ -774,7 +774,6 @@ function SphereGroup({
   canActivate,
   onOpen,
 }: {
-  preview:MutableRefObject<HTMLDivElement|null>;
   note:MutableRefObject<HTMLSpanElement|null>;
   night:boolean;
   reducedMotion:boolean;
@@ -903,7 +902,7 @@ function SphereGroup({
   },-1);
 
   return <>
-    <CaseLinks preview={preview} note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady && layout.mode === 'field'}/>
+    <CaseLinks note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady && layout.mode === 'field'}/>
     <group ref={groupRef}>
       {loadOrder.slice(0, loadedCount).map((entry) => (
         <Suspense key={entry.id} fallback={null}>
@@ -1271,7 +1270,6 @@ export default function ArchiveSearch({
     tunnelTypes: new Set(optionSets.tunnelTypes.map((item) => item.id)),
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
-  const preview=useRef<HTMLDivElement>(null);
   const note=useRef<HTMLSpanElement>(null);
   const [night,setNight] = useState(() => {
     try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
@@ -1554,7 +1552,7 @@ export default function ArchiveSearch({
             }}
           />
           <SphereGroup
-            preview={preview} note={note} night={night} archive={archive} reducedMotion={reducedMotion}
+            note={note} night={night} archive={archive} reducedMotion={reducedMotion}
             layout={layout}
             state={sceneState}
             introId={introId}
@@ -1621,9 +1619,6 @@ export default function ArchiveSearch({
       {matchingEntries.length === 0 && (browseReady || state === 'reforming') && (
         <div className="search-no-results"><strong>没有符合条件的案例</strong><button type="button" onClick={clearAll}>清空搜索与筛选</button></div>
       )}
-      <div ref={preview} className="search-related-previews" hidden>
-        {[0, 1, 2].map(index => <img className="search-related-preview" hidden alt="" key={index}/>)}
-      </div>
       <span ref={note} className="search-common-clues"/>
       <div className="search-hud">
         <span>{classic ? '拖动旋转 / 滚轮缩放 / 点击案例' : '拖动旋转 / 滚轮前进或后退 / 点击案例'}</span>

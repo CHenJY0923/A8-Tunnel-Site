@@ -287,7 +287,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
           {archive.entries.map(entry=><button key={entry.id} onClick={()=>open(entry,window.innerWidth/2,window.innerHeight/2)}>{entry.title}</button>)}
         </div>
       </section>
-      <FifthArchiveSpace items={spaceEntries} anchor={spaceAnchor} motion={motion} onClose={closeFifth} onCovered={coverTunnel} onNavigate={navigateFromFifth}/>
+      <FifthArchiveSpace items={spaceEntries} archiveEntries={archive.entries} anchor={spaceAnchor} motion={motion} onClose={closeFifth} onCovered={coverTunnel} onNavigate={navigateFromFifth}/>
       {indexStart&&indexPhase!=='closed'&&<ArchiveIndexWall phase={indexPhase}
         clicked={indexStart.entry} anchor={{...indexStart.anchor,y:indexStart.anchor.y+(pane.current?.getBoundingClientRect().top??0)}} archive={archive}
         detailOpen={!!selected} onExpanded={indexExpanded} onClosed={indexClosed}

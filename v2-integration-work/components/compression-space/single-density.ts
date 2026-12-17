@@ -7,8 +7,8 @@ import {DEFAULT_SINGLE_TUNING,ORDINARY_REFERENCE_RINGS} from './single-tuning';
 export const DENSE_ZONE = {
   startStation: 2,
   lengthStations: 14,
-  surfaceOffset: 0.02,
-  surfaceLayerGap: 0.005,
+  surfaceOffset: 0.008,
+  surfaceLayerGap: 0.0012,
   smallScale: 0.84,
   largeScale: 1.20,
   crossScatter: 0.56,

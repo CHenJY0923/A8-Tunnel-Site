@@ -1,33 +1,35 @@
 'use client';
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {GripHorizontal} from 'lucide-react';
-import type {ArchiveDestination} from './archive-destinations';
-import {SCALE_KEYWORDS,KEYWORD_ENGLISH,type ClueScale} from './fifth-clue';
+import type {Case} from './model-tuned';
+import {CLUE_WORDS,KEYWORD_ENGLISH} from './fifth-clue';
 import {clueExplorerCases,clueExplorerBranches,centeredClueIndex,CLUE_RULER_STEP} from './clue-explorer';
 import {cachedFifthPreview,loadFifthPreview} from './fifth-preview-cache';
 import './clue-explorer.css';
 
 const smoothBehavior=():ScrollBehavior=>window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 
-function CaseNode({item,onInspect}:{item:ArchiveDestination;onInspect:(item:ArchiveDestination)=>void}){
- const [src,setSrc]=useState(()=>cachedFifthPreview(item.entry)?.src);
+const TREE_CASE_LIMIT = 4;
+
+function CaseNode({entry,onInspect}:{entry:Case;onInspect:(entry:Case)=>void}){
+ const [src,setSrc]=useState(()=>cachedFifthPreview(entry)?.src);
  useEffect(()=>{
   let live=true;
-  loadFifthPreview(item.entry).then(preview=>{if(live)setSrc(preview.src)}).catch(()=>{});
+  loadFifthPreview(entry).then(preview=>{if(live)setSrc(preview.src)}).catch(()=>{});
   return()=>{live=false};
- },[item.entry]);
- return <button type="button" className="clue-case-node" onClick={()=>onInspect(item)}
-  aria-label={'查看案例：'+item.entry.title} data-archive-id={item.entry.id}>
+ },[entry]);
+ return <button type="button" className="clue-case-node" onClick={()=>onInspect(entry)}
+  aria-label={'查看案例：'+entry.title} data-archive-id={entry.id}>
   <span className="clue-case-thumbnail"><img src={src} alt="" loading="lazy" decoding="async"/></span>
-  <span className="clue-case-caption"><small>{item.entry.id}</small><span>{item.entry.title}</span></span>
+  <span className="clue-case-caption"><small>{entry.id}</small><span>{entry.title}</span></span>
  </button>;
 }
 
-type Props={scale:ClueScale;items:ArchiveDestination[];keyword:string;
- onKeyword:(keyword:string)=>void;onInspect:(item:ArchiveDestination)=>void;onReturn:()=>void};
+type Props={entries:Case[];keyword:string;
+ onKeyword:(keyword:string)=>void;onInspect:(entry:Case)=>void;onReturn:()=>void};
 
-export default function ClueExplorer({items,scale,keyword,onKeyword,onInspect,onReturn}:Props){
- const words=SCALE_KEYWORDS[scale];
+export default function ClueExplorer({entries,keyword,onKeyword,onInspect,onReturn}:Props){
+ const words: readonly string[] = CLUE_WORDS;
  const rail=useRef<HTMLDivElement>(null),allCases=useRef<HTMLDivElement>(null);
  const [railWidth,setRailWidth]=useState(0),[showAll,setShowAll]=useState(false),[query,setQuery]=useState('');
  const [dragging,setDragging]=useState(false);
@@ -72,10 +74,10 @@ export default function ClueExplorer({items,scale,keyword,onKeyword,onInspect,on
    if(drag.current.pointer===-1)settleTimer.current=setTimeout(settle,150);
   });
  };
- const counts=useMemo(()=>Object.fromEntries(words.map(word=>[word,clueExplorerCases(items,word,scale).length])),[items,words,scale]);
- const cases=useMemo(()=>clueExplorerCases(items,keyword,scale),[items,keyword,scale]);
+ const counts=useMemo(()=>Object.fromEntries(words.map(word=>[word,clueExplorerCases(entries,word).length])),[entries,words]);
+ const cases=useMemo(()=>clueExplorerCases(entries,keyword),[entries,keyword]);
  const branches=useMemo(()=>clueExplorerBranches(cases),[cases]);
- const matches=useMemo(()=>cases.filter(item=>(item.entry.id+' '+item.entry.title).toLowerCase().includes(query.trim().toLowerCase())),[cases,query]);
+ const matches=useMemo(()=>cases.filter(entry=>(entry.id+' '+entry.title).toLowerCase().includes(query.trim().toLowerCase())),[cases,query]);
  useEffect(()=>{
   const el=rail.current!;const resize=()=>{
    if(el.clientWidth===measuredWidth.current)return;
@@ -165,18 +167,18 @@ export default function ClueExplorer({items,scale,keyword,onKeyword,onInspect,on
     <div className="clue-case-tree" style={{gridTemplateColumns:`repeat(${branches.length},minmax(140px,1fr))`}}>
      {branches.map(branch=><section className="clue-tree-branch" key={branch.id} aria-label={branch.label+'分支'}>
       <h3>{branch.label}<small>{branch.cases.length}</small></h3>
-      <div className="clue-tree-leaves">{branch.cases.slice(0,2).map(item=><CaseNode key={item.entry.id} item={item} onInspect={onInspect}/>)}</div>
+      <div className="clue-tree-leaves">{branch.cases.slice(0,TREE_CASE_LIMIT).map(entry=><CaseNode key={entry.id} entry={entry} onInspect={onInspect}/>)}</div>
      </section>)}
     </div>
    </div>
-   <p className="clue-tree-note">图中展示 {branches.reduce((sum,branch)=>sum+Math.min(2,branch.cases.length),0)} 个案例 · 点击小图查看档案详情</p>
-  </>:<p className="clue-explorer-empty">当前尺度中暂未标注“{keyword}”的案例，可选择其他关键词。</p>}
+   <p className="clue-tree-note">图中展示 {branches.reduce((sum,branch)=>sum+Math.min(TREE_CASE_LIMIT,branch.cases.length),0)} 个案例 · 点击小图查看档案详情</p>
+  </>:<p className="clue-explorer-empty">档案中暂未标注“{keyword}”的案例，可选择其他关键词。</p>}
   </div>
   {showAll&&<div ref={allCases} id="clue-all-cases" className="clue-all-cases" aria-label={keyword+'全部对应案例'}>
    <div className="clue-all-heading"><h3>{keyword} / 全部对应案例 <small>{cases.length}</small></h3>
     <label><span className="clue-visually-hidden">查找对应案例</span><input type="search" placeholder="按名称或编号查找" value={query} onChange={event=>setQuery(event.target.value)}/></label>
    </div>
-   <div className="clue-all-grid">{matches.map(item=><CaseNode key={item.entry.id} item={item} onInspect={onInspect}/>)}</div>
+   <div className="clue-all-grid">{matches.map(entry=><CaseNode key={entry.id} entry={entry} onInspect={onInspect}/>)}</div>
    {!matches.length&&<p className="clue-explorer-empty">没有找到对应案例。</p>}
   </div>}
  </section>;

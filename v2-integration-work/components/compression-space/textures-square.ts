@@ -64,8 +64,10 @@ export function draftPictures(entry:Case){
     draft=loadFifthPreview(entry).then(({image,aspect})=>{
       const color=new THREE.Texture(image);
       color.colorSpace=THREE.SRGBColorSpace;
-      color.generateMipmaps=false;
-      color.minFilter=THREE.LinearFilter;
+      // Dense wall photos often project to a few pixels at an oblique angle.
+      // Filter their smaller mip levels to keep details from shimmering.
+      color.generateMipmaps=true;
+      color.minFilter=THREE.LinearMipmapLinearFilter;
       color.needsUpdate=true;
       return {color,stripColor:color,label:caseLabel(entry.id,1),labelFraction:.08,aspect};
     }).catch(()=>pictures(entry,false,1,false));

@@ -211,10 +211,12 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     const a=amount.current;
     group.current.position.set(track.transfer?p.x*(1-merge):p.x-track.side*l.axisOffset*merge,p.y,-renderDepth);
     if(inDense && presence>0) {
-      // Different rows/columns that can overlap occupy distinct parallel planes.
-      const surfaceLayer=track.slot%2*8+((row%8)+8)%8;
-      const offset=densityOffset(surfaceLayer,track.slot,track.side,
-        modeWeight*(1-restore),isDense?track.denseCrossOffset:baseShape!.crossOffset);
+      // Each dense station and lane keeps its own parallel plane. Collapse the
+      // scatter as a panel becomes readable, but keep the depth separation.
+      const rowCount = DENSE_ZONE.lengthStations * DENSE_ZONE.readingSpacing + 1;
+      const surfaceLayer = track.slot % 2 * rowCount + row;
+      const offset = densityOffset(surfaceLayer, track.slot, track.side, modeWeight,
+        (1 - restore) * (isDense ? track.denseCrossOffset : baseShape!.crossOffset));
       group.current.position.x+=offset.x;
       group.current.position.y+=offset.y;
       group.current.position.z+=offset.z;
