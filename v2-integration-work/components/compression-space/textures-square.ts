@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {loadTunnelPreview,loadFifthPreview} from './fifth-preview-cache';
+import {cachedFifthPreview,loadTunnelPreview,loadFifthPreview} from './fifth-preview-cache';
+import {homePhoto} from './home-photo-atlas';
 import { SPACE, type Case } from './model-square';
 export type Pictures = { color: THREE.Texture; label: THREE.Texture;
   stripColor: THREE.Texture; labelFraction: number; aspect:number };
@@ -61,7 +62,9 @@ export function draftPictures(entry:Case){
   const key=entry.id+'|'+entry.image;
   let draft=drafts.get(key);
   if(!draft){
-    draft=loadFifthPreview(entry).then(({image,aspect})=>{
+    const cached=cachedFifthPreview(entry);
+    const initial=cached?Promise.resolve(cached):homePhoto(entry.id).catch(()=>null).then(photo=>photo??loadFifthPreview(entry));
+    draft=initial.then(({image,aspect})=>{
       const color=new THREE.Texture(image);
       color.colorSpace=THREE.SRGBColorSpace;
       // Dense wall photos often project to a few pixels at an oblique angle.

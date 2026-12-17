@@ -1,6 +1,6 @@
 const BAND_RATIO = 1.56;
 const CREAM = [20, 100, 96] as const;
-const BAND_COLORS = [
+export const BAND_COLORS = [
   [0, ...CREAM],
   [.12, 350, 100, 83],
   [.32, 351, 100, 55],

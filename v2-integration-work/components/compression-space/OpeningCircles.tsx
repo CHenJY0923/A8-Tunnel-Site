@@ -5,6 +5,7 @@ import { createOpeningRenderer,fly } from './opening-gradient';
 const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
 const ENTRY_DURATION = 1050;
 const REDUCED_ENTRY_DURATION = 200;
+const HANDOFF_LIMIT = 2800;
 const PIXELS_PER_WHEEL_STEP = 100;
 const WHEEL_BURST_GAP = 80;
 const LETTER_PAIR_INTERVAL = 42;
@@ -25,6 +26,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   const activated = useRef(false);
   const launch = useRef<()=>void>(()=>{});
   const [entering, setEntering] = useState(false);
+  const [flightDone, setFlightDone] = useState(false);
   const [letterPairs, setLetterPairs] = useState(0);
   const enter = useCallback(() => {
     if (activated.current) return;
@@ -33,6 +35,13 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     setEntering(true);
     onEnter();
   }, [onEnter]);
+
+  useEffect(() => {
+    if (!flightDone) return;
+    if (ready) { onComplete(); return; }
+    const timeout = window.setTimeout(onComplete, HANDOFF_LIMIT);
+    return () => clearTimeout(timeout);
+  }, [flightDone, ready, onComplete]);
 
   useEffect(() => {
     const row = letterRow.current!;
@@ -73,9 +82,10 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         worker.onerror=()=>{worker?.terminate();worker=undefined;};
       }catch{/* use the same projection on the main thread */}
     }
+    const finishFlight=()=>setFlightDone(true);
     launch.current=()=>{
       if(reduced.matches){
-        el.animate([{opacity:1},{opacity:0}],{duration:REDUCED_ENTRY_DURATION,fill:'forwards'}).onfinish=onComplete;
+        el.animate([{opacity:1},{opacity:0}],{duration:REDUCED_ENTRY_DURATION,fill:'forwards'}).onfinish=finishFlight;
         return;
       }
       const options={width,height,travel,hue,start:performance.timeOrigin+performance.now(),duration:ENTRY_DURATION};
@@ -95,13 +105,13 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         flightLayer=createLayer();
         const ctx=flightLayer.getContext('2d')!;
         ctx.scale(flightLayer.width/width,flightLayer.height/height);
-        fly(ctx,options,onComplete);
+        fly(ctx,options,finishFlight);
       };
-      timer=window.setTimeout(onComplete,ENTRY_DURATION+100);
+      timer=window.setTimeout(finishFlight,ENTRY_DURATION+100);
       try{
         if(!worker){fallback();return;}
         worker.onerror=fallback;
-        worker.onmessage=onComplete;
+        worker.onmessage=finishFlight;
         const output=flightLayer.transferControlToOffscreen();
         worker.postMessage({...options,canvas:output},[output]);
       }catch{fallback();}
@@ -250,11 +260,14 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       opening.removeEventListener('wheel', wheel);
       reduced.removeEventListener('change', motionPreferenceChanged);
     };
-  }, [onComplete]);
+  }, []);
 
-  return <section ref={surface} className={'tunnel-opening' + (entering ? ' is-entering' : '')}
+  return <section ref={surface} className={'tunnel-opening' + (entering ? ' is-entering' : '') + (flightDone ? ' is-flight-done' : '')}
     aria-label="隧道.zip 展览开屏" data-state={entering ? 'entering' : 'intro'} data-home-ready={ready}
     aria-busy={entering}>
+    {entering&&!ready&&<div className="tunnel-opening-loader" role="status" aria-label="正在准备首页隧道">
+      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt="" decoding="async"/></div>
+    </div>}
     <canvas ref={canvas} aria-hidden="true"/>
     <h1 className="tunnel-opening-title" aria-label="Tunnel.zip">
       <span aria-hidden="true">Tunn</span>

@@ -2412,7 +2412,8 @@ button {
 .tunnel-opening-title>span:nth-child(4){top:min(94%,calc(100% - .55em))}
 .tunnel-opening-enter{position:absolute;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;cursor:pointer;touch-action:none}
 .tunnel-opening-enter:focus-visible{outline:3px solid #fff200;outline-offset:-6px}
-.tunnel-home-stage{position:fixed;inset:0;opacity:0;pointer-events:none;transition:opacity .18s ease}
+.opening-home-surface{position:fixed;inset:0;background:#191919}
+.tunnel-home-stage{position:fixed;inset:0;background:#191919;opacity:0;pointer-events:none;transition:opacity .18s ease}
 .tunnel-home-stage.is-revealed{opacity:1;pointer-events:auto}
 /* Blank toolbar space must not intercept a visible black hole behind it. */
 .compression-space-app .tunnel-toolbar-drawer .tunnel-toolbar-panel{pointer-events:none}
@@ -2422,6 +2423,10 @@ button {
 .compression-space-app .tunnel-toolbar-map.is-open{pointer-events:auto}
 .tunnel-opening.is-entering{pointer-events:auto;background:transparent}
 .tunnel-opening.is-entering .tunnel-opening-title{opacity:0}
+.tunnel-opening-loader{position:absolute;inset:0;display:grid;place-items:center;background:#191919}
+.tunnel-opening-loader .page-transition-animation{filter:invert(1) hue-rotate(222deg) saturate(2) brightness(1.5);mix-blend-mode:screen}
+.tunnel-opening-loader .page-transition-animation img{animation-play-state:running}
+.tunnel-opening.is-flight-done canvas{visibility:hidden}
 .tunnel-entry-loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#191919;color:#fff;z-index:20000}
 .tunnel-entry-loading p{font-size:18px;margin:0 0 12px}.tunnel-entry-loading span{font-size:13px;color:#aaa}
 @media(prefers-reduced-motion:reduce){.tunnel-home-stage{transition-duration:.15s}}

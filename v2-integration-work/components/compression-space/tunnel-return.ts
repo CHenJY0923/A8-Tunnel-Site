@@ -4,7 +4,7 @@ import type {DotTuning} from './dot-tuning';
 
 const RETURN_KEY='tunnel-search-return-v1';
 export type TunnelReturn={
-  version:1;progress:number;singleOrigin:number|null;mode:'dual'|'single';
+  version:1;progress:number;exitTarget?:number;singleOrigin:number|null;mode:'dual'|'single';
   tuning:Tuning;singleTuning:SingleTuning;dotTuning:DotTuning;dark:boolean;lamp:boolean;
 };
 
@@ -16,6 +16,7 @@ export function readTunnelReturn():TunnelReturn|null{
     if(!fromSearch&&!back&&document.documentElement.dataset.pageTransition!=='active')return null;
     const saved=JSON.parse(sessionStorage.getItem(RETURN_KEY)||'null');
     if(saved?.version!==1||!Number.isFinite(saved.progress)||
+      (saved.exitTarget!==undefined&&(!Number.isFinite(saved.exitTarget)||saved.exitTarget<0||saved.exitTarget>1))||
       (saved.mode!=='single'&&saved.mode!=='dual')||
       (saved.singleOrigin!==null&&!Number.isFinite(saved.singleOrigin)))return null;
     for(const key of ['tuning','singleTuning','dotTuning'])

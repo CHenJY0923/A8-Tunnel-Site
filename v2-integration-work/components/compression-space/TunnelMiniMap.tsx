@@ -29,7 +29,7 @@ export default function TunnelMiniMap({motion,sites}:{motion:MutableRefObject<Mo
     const state=motion.current;
     if(!state.singleRange||state.paused)return;
     state.progress=tunnelPosition(progress,state.singleRange);
-    state.target=state.progress;
+    state.target=state.progress;state.exitTarget=0;
     // Keep the chosen location after release. The next wheel input resumes
     // the existing automatic travel, with no old smoothing target left over.
     state.seekHold=true;
@@ -39,7 +39,7 @@ export default function TunnelMiniMap({motion,sites}:{motion:MutableRefObject<Mo
   const navigateTo=(site:AnomalySite)=>{
     const state=motion.current,range=state.singleRange;
     if(!range||state.paused)return;
-    state.mapDragging=false;
+    state.mapDragging=false;state.exitTarget=0;
     state.seekHold=true;
     state.target=Math.max(range.start,Math.min(range.cameraEnd,site.approach));
     // Navigate along the tunnel's forward axis; ease any previous manual pan

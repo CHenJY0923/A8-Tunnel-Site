@@ -1,4 +1,5 @@
 import {startTransition,lazy,Suspense,useState,useEffect,useCallback} from 'react';
+import {preloadHomePhotos} from '../components/compression-space/home-photo-atlas';
 import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
@@ -15,7 +16,9 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
    let live = true;
    let frame = 0;
    const entrance = archive.entries.filter(entry => entry.category === 'E1');
-   void Promise.all([loadHome(), warmFifthPreviews(entrance, 8)]).then(() => {
+   const photos = preloadHomePhotos().catch(() => {});
+   void warmFifthPreviews(entrance, 8);
+   void Promise.all([loadHome(), photos]).then(() => {
      if (live) frame = requestAnimationFrame(() => startTransition(() => setLoadScene(true)));
    }).catch(() => {});
    return () => { live = false; cancelAnimationFrame(frame); };
@@ -34,7 +37,7 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
  }, []);
  const finish = useCallback(() => setOpening(false), []);
  return <>
-   {loadScene && <div ref={node => { if (node) node.inert = opening; }} aria-hidden={opening || undefined}>
+   {loadScene && <div className="opening-home-surface" ref={node => { if (node) node.inert = opening; }} aria-hidden={opening || undefined}>
      <Suspense fallback={null}>
        <Home archive={archive} skipOpening preparing={opening}/>
      </Suspense>

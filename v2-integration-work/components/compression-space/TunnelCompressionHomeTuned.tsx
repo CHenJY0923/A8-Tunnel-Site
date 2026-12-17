@@ -26,6 +26,7 @@ import './space.css';
 import './tuning.css';
 import OpeningCircles from './OpeningCircles';
 import {entranceProgress} from './world-anchors';
+import {scrollThroughTunnel} from './tunnel-exit';
 
 export default function TunnelCompressionHome({archive,skipOpening=false,preparing=false}:{archive:Archive;skipOpening?:boolean;preparing?:boolean}) {
   // Prepare behind the opening, but never block entry on network/GPU readiness.
@@ -56,6 +57,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   const events=useMemo(()=>viewEvents(views),[views]);
   const motion=useRef<Motion>({progress:resume?.progress??initialProgress,target:resume?.progress??initialProgress,yaw:0,pitch:0,dragging:false,paused:opening,
     mapDragging:false,seekHold:!!resume,spaceOpen:false,singleRange:null,singleOrigin:resume?.singleOrigin??0,
+    exitTarget:resume?.exitTarget??0,exitReveal:resume?.exitTarget??0,
     pointerX:320,pointerY:360,pointerClientX:0,pointerClientY:0,pointerInside:false,hoveredId:null,hoveredInstanceId:null,dark:true,lamp:false});
   const gesture=useRef({down:false,pointerId:null as number|null,x:0,y:0,lastX:0,lastY:0});
   const [dark,setDark]=useState(resume?.dark??true);
@@ -82,7 +84,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   useEffect(()=>{clearTunnelReturn();},[]);
   useEffect(()=>{
     let leavingForSearch=false;
-    const save=()=>saveTunnelReturn({version:1,progress:motion.current.progress,
+    const save=()=>saveTunnelReturn({version:1,progress:motion.current.progress,exitTarget:motion.current.exitTarget,
       singleOrigin:motion.current.singleOrigin,mode:tunnelMode,tuning,singleTuning,dotTuning,dark,lamp});
     const navigate=(event:MouseEvent)=>{
       if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -153,7 +155,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   },[]);
   const navigateFromFifth=useCallback((item:ArchiveDestination)=>{
     setTunnelCovered(false);
-    motion.current.progress=item.progress;motion.current.target=item.progress;
+    motion.current.progress=item.progress;motion.current.target=item.progress;motion.current.exitTarget=0;
     motion.current.seekHold=true;motion.current.spaceOpen=false;
     motion.current.entryFlight=undefined;
     motion.current.pointerInside=false;motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;
@@ -172,7 +174,8 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
       if(motion.current.paused||(e.target as Element).closest('.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;e.preventDefault();
       motion.current.seekHold=false;
       const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
-      motion.current.target+=Math.sign(delta)*Math.min(Math.abs(delta),160)*SPACE.wheelScale;
+      scrollThroughTunnel(motion.current,Math.sign(delta)*Math.min(Math.abs(delta),160)*SPACE.wheelScale);
+      if(motion.current.exitTarget>0){motion.current.yaw=0;motion.current.pitch=0;}
     };
     const end=()=>{
       const g=gesture.current;g.down=false;
@@ -187,12 +190,12 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     return()=>{el.removeEventListener('wheel',wheel);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);window.removeEventListener('blur',end);};
   },[]);
   const open=(entry:Case,x:number,y:number)=>{
-    if(motion.current.dragging)return;
+    if(motion.current.dragging||motion.current.exitReveal>.3)return;
     setOrigin({x:x-window.innerWidth/2,y:y-(62+(window.innerHeight-62)/2)});
     setSelected(entry);setDetailPhase('opening');
   };
   const enterIndex=useCallback((entry:Case,anchor:StripAnchor)=>{
-    if(indexLock.current||motion.current.paused||motion.current.dragging)return;
+    if(indexLock.current||motion.current.paused||motion.current.dragging||motion.current.exitReveal>.3)return;
     indexLock.current=true;
     motion.current.paused=true;
     motion.current.target=motion.current.progress;
@@ -227,7 +230,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     <div className="tunnel-layout">
       <section ref={pane} className={'tunnel-pane compression-space-pane'+(showMiniMap?' has-mini-map':'')} aria-label={tunnelMode==='dual'?'三维双隧道压缩空间':'三维单隧道档案空间'}
         onPointerDownCapture={e=>{
-          if(motion.current.paused||motion.current.mapDragging||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;
+          if(motion.current.paused||motion.current.mapDragging||motion.current.exitReveal>.3||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;
           gesture.current={down:true,pointerId:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY};motion.current.dragging=false;
         }}
         onPointerMoveCapture={e=>{
