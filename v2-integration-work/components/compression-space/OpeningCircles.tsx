@@ -64,7 +64,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   useEffect(() => {
     const el = canvas.current!;
     const opening = surface.current!;
-    const ctx = el.getContext('2d');
+    const ctx = el.getContext('2d',{alpha:false});
     if (!ctx) return;
 
     const render = createOpeningRenderer(ctx);
@@ -139,7 +139,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       height = Math.max(1, rect.height);
       ripple.radius = Math.max(52, Math.min(104, Math.min(width, height) * .115));
       // Keep the fill cost bounded on large and high-density screens.
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(2400000 / (width * height)));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.2, Math.sqrt(1450000 / (width * height)));
       el.width = Math.max(1, Math.floor(width * dpr));
       el.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0);

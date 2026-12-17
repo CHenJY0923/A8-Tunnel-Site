@@ -19,12 +19,13 @@ function decode(src:string):Promise<FifthPreview>{
 export function loadTunnelPreview(entry:Case){
   const id=key(entry);
   const found=tunnelImages.get(id);
-  if(found)return found;
+  if(found){tunnelImages.delete(id);tunnelImages.set(id,found);return found;}
   const preview=entry.image.includes('/images/catalogue/')
     ?entry.image.replace('/images/catalogue/','/images/tunnel-preview/').replace(/\.[^/.]+$/,'.webp')
     :entry.image;
   const request=decode(preview).catch(()=>decode(entry.image));
   tunnelImages.set(id,request);
+  if(tunnelImages.size>32)tunnelImages.delete(tunnelImages.keys().next().value!);
   request.catch(()=>tunnelImages.delete(id));
   return request;
 }

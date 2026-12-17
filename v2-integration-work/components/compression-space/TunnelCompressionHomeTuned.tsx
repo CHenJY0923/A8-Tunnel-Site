@@ -138,7 +138,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   },[spaceEntries]);
   const enterFifth=useCallback((items:ArchiveDestination[],anchor:PortalAnchor)=>{
     if(motion.current.spaceOpen)return;
-    setTunnelCovered(false);
+    setTunnelCovered(!!anchor.direct);
     motion.current.paused=true;motion.current.spaceOpen=true;
     motion.current.entryFlight=anchor.direct?undefined:{progress:0,direction:anchor.approach?.direction??[0,0,-1],distance:anchor.approach?.distance??1};
     motion.current.target=motion.current.progress;motion.current.pointerInside=false;
@@ -151,6 +151,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     motion.current.entryFlight=undefined;motion.current.target=motion.current.progress;setSpaceEntries(null);setSpaceAnchor(null);
   },[]);
   const navigateFromFifth=useCallback((item:ArchiveDestination)=>{
+    setTunnelCovered(false);
     motion.current.progress=item.progress;motion.current.target=item.progress;
     motion.current.seekHold=true;motion.current.spaceOpen=false;
     motion.current.entryFlight=undefined;
@@ -257,8 +258,8 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
           e.stopPropagation();motion.current.activateAnomaly?.(site.id,e.clientX,e.clientY);
         }} onPointerLeave={()=>{motion.current.pointerInside=false;motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;}}>
         <Canvas key="compression-world-stencil-enabled" className="compression-space-world" camera={views.left} events={events}
-          frameloop={tunnelCovered?'never':standby?'demand':'always'}
-          dpr={[1,1.5]} gl={{antialias:true,stencil:true,powerPreference:'high-performance'}}>
+          frameloop={tunnelCovered?'never':standby||detailPhase==='open'&&!!selected||indexPhase==='open'?'demand':'always'}
+          dpr={[1,1.2]} gl={{antialias:true,stencil:true,powerPreference:'high-performance'}}>
           <World archive={archive} motion={motion} pane={pane} views={views} tunnelMode={tunnelMode}
             tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
         </Canvas>

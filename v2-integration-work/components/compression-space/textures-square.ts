@@ -10,11 +10,11 @@ function enqueue(run: ()=>void, entrance:boolean) {
   else waiting.push(run);
   drain();
 }
-function drain() { while(active<8 && waiting.length) { active++; waiting.shift()!(); } }
+function drain() { while(active<3 && waiting.length) { active++; waiting.shift()!(); } }
 function canvasTexture(c:HTMLCanvasElement,anisotropy:number) {
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
   t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter;
-  t.anisotropy=Math.min(16,anisotropy);
+  t.anisotropy=Math.min(4,anisotropy);
   return t;
 }
 // Trim only paired, solid white margins. A white artwork background with
@@ -57,34 +57,47 @@ function caseLabel(id:string,anisotropy:number){
 
 // Share the small first pass across repeated stations until the wall photo arrives.
 const drafts=new Map<string,Promise<Pictures>>();
-export function progressivePictures(entry:Case,anisotropy:number,show:(maps:Pictures)=>void){
+export function draftPictures(entry:Case){
   const key=entry.id+'|'+entry.image;
-  let live=true,finished=false;
   let draft=drafts.get(key);
   if(!draft){
     draft=loadFifthPreview(entry).then(({image,aspect})=>{
       const color=new THREE.Texture(image);
       color.colorSpace=THREE.SRGBColorSpace;
-      color.minFilter=THREE.LinearFilter;
       color.generateMipmaps=false;
+      color.minFilter=THREE.LinearFilter;
       color.needsUpdate=true;
       return {color,stripColor:color,label:caseLabel(entry.id,1),labelFraction:.08,aspect};
-    });
+    }).catch(()=>pictures(entry,false,1,false));
     drafts.set(key,draft);
   }
-  draft.then(maps=>{if(live&&!finished)show(maps);},()=>{});
-  pictures(entry,false,anisotropy,true).then(maps=>{
-    finished=true;
-    if(live)show(maps);
-    if(drafts.get(key)===draft){
-      drafts.delete(key);
-      draft.then(preview=>{
-        preview.color.dispose();
-        preview.label.dispose();
-      },()=>{});
+  return draft;
+}
+
+// A station can occur more than once. Keep its sharper map while any nearby
+// copy is using it, and retain a small margin for reversing the wheel.
+const closeups=new Map<string,{users:number,request:Promise<Pictures>}>();
+export function acquireCloseup(entry:Case,anisotropy:number,show:(maps:Pictures)=>void){
+  const key=entry.id+':'+entry.image+':natural';
+  const slot=closeups.get(key)??{users:0,request:pictures(entry,false,anisotropy,true)};
+  slot.users++;
+  closeups.delete(key);
+  closeups.set(key,slot);
+  let live=true;
+  slot.request.then(maps=>{if(live)show(maps);});
+  return ()=>{
+    live=false;
+    slot.users--;
+    for(const [id,old] of closeups){
+      if(closeups.size<=24)break;
+      if(old.users)continue;
+      closeups.delete(id);
+      cache.delete(id);
+      old.request.then(maps=>{
+        maps.color.dispose();maps.label.dispose();
+      });
     }
-  });
-  return ()=>{live=false;};
+  };
 }
 
 export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=false): Promise<Pictures> {
@@ -120,7 +133,8 @@ export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=fal
       };
       // Keep a single high-resolution colour texture. Grayscale is done on
       // the GPU, avoiding a second full-size allocation for every archive.
-      resolve({color:tile(false),stripColor:tile(true),label:caseLabel(entry.id,anisotropy),labelFraction:natural?.08:40/(256*aspect),aspect:sourceAspect});
+      const color=tile(false);
+      resolve({color,stripColor:natural?color:tile(true),label:caseLabel(entry.id,anisotropy),labelFraction:natural?.08:40/(256*aspect),aspect:sourceAspect});
       active--;drain();
     };
     // Yield between image decodes/texture allocations so input and paint can run.

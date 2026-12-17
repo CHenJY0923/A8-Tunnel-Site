@@ -1,4 +1,4 @@
-import{r as Ve,d as hx,g as fx,j as Si,m as vf}from"./index-roEDU5DQ.js";/**
+import{r as Ve,d as hx,g as fx,j as Si,m as vf}from"./index-CZV6YciQ.js";/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT

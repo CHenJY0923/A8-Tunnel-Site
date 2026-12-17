@@ -80,7 +80,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;
   transit:MutableRefObject<TransitState>;
   root:MutableRefObject<HTMLDivElement|null>;onActive:(frame:ArchiveFrame|null)=>void}){
-  const {camera,size,gl,scene}=useThree();
+  const {camera,size,gl,scene,invalidate}=useThree();
   const colorFrames=useMemo(()=>archiveFrames(items,size.width/size.height),[items,size.width,size.height]);
   const baseFrames=useMemo(()=>clueFrameCapacity(colorFrames),[colorFrames]);
   const clue=useMemo(()=>clueLayout(baseFrames,size.width/size.height,clueScale,size.height,items),[baseFrames,size.width,size.height,clueScale,items]);
@@ -88,7 +88,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const frames=useMemo(()=>baseFrames.map(f=>({...f,position:f.position.clone(),quaternion:f.quaternion.clone(),corners:f.corners.map(c=>c.clone())})),[baseFrames]);
   const layoutMix=useRef(0),wasMoving=useRef(false);
   const layoutDirty=useRef(true);
-  useEffect(()=>{layoutDirty.current=true;},[clue,baseFrames,focus,clueNight]);
+  useEffect(()=>{layoutDirty.current=true;invalidate();},[clue,baseFrames,focus,clueNight,mode,invalidate]);
   const reflow=useRef<{layout:ReturnType<typeof clueLayout>;progress:number;from:ArchiveFrame[];opacities:number[]}>({layout:clue,progress:1,from:[],opacities:[]});
   const transform=useMemo(()=>new THREE.Object3D(),[]);
   const tunnelIds=useMemo(()=>new Map([...new Set([...frames.map(f=>f.channelId),...clue.anchors.map(a=>a.id)])].map((id,i)=>[id,i])),[frames]);
@@ -183,7 +183,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
         if(preview)prepareImage(entry.image,preview);
         if(performance.now()-start>3)break;
       }
-      if(transit.current.active && sourceCache.current.size<entries.length)frame=requestAnimationFrame(upload);
+      if(sourceCache.current.size<entries.length && (transit.current.active || entries.some(entry=>!sourceCache.current.has(entry.image)&&cachedFifthPreview(entry))))frame=requestAnimationFrame(upload);
     };
     frame=requestAnimationFrame(upload);
     return()=>cancelAnimationFrame(frame);
@@ -217,9 +217,12 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     if(index===current.current){leaveAge.current=0;return;}
     current.current=index;setActive(index);onActive(index===null?null:frames[index]);leaveAge.current=0;
   };
-  useFrame((_,dt)=>{
+  useEffect(()=>{invalidate();},[active,image,detailOpen,invalidate]);
+  useFrame((_,delta)=>{
+    const dt=Math.min(.05,delta);
     const state=input.current;
     if(transit.current.active){
+      invalidate();
       if(root.current)root.current.dataset.fifthState=JSON.stringify({count:frames.length,branches:8,active:null,
         archiveId:null,unfold:0,destination:null,interactive:false});
       return;
@@ -288,12 +291,16 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     }
     if(wasMoving.current&&!moving){onSettled();inputRevision.current=-1;}
     wasMoving.current=moving;
-    if(moving){state.manual=null;state.click=false;state.keyboard=false;if(root.current)root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount});return;}
+    if(moving){invalidate();state.manual=null;state.click=false;state.keyboard=false;if(root.current)root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount});return;}
     if(detailOpen){state.click=false;state.keyboard=false;state.manual=null;return;}
     if(root.current)root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount,groups:clue.anchors.map(a=>({keyword:a.id,count:a.count,active:a.active,frames:a.displayCount})),unresolved:clue.unresolved.length,scale:clueScale,focus});
-    camera.position.x=THREE.MathUtils.damp(camera.position.x,mode==='clue'?0:state.inside?(state.x/size.width-.5)*.45:0,5,dt);
-    camera.position.y=THREE.MathUtils.damp(camera.position.y,mode==='clue'?0:state.inside?(.5-state.y/size.height)*.3:0,5,dt);
-    camera.position.z=THREE.MathUtils.damp(camera.position.z,FIFTH_SPACE.cameraZ+state.zoom,7,dt);
+    const x=mode==='clue'||!state.inside?0:(state.x/size.width-.5)*.45;
+    const y=mode==='clue'||!state.inside?0:(.5-state.y/size.height)*.3;
+    const z=FIFTH_SPACE.cameraZ+state.zoom;
+    camera.position.x=THREE.MathUtils.damp(camera.position.x,x,5,dt);
+    camera.position.y=THREE.MathUtils.damp(camera.position.y,y,5,dt);
+    camera.position.z=THREE.MathUtils.damp(camera.position.z,z,7,dt);
+    if(Math.abs(camera.position.x-x)+Math.abs(camera.position.y-y)+Math.abs(camera.position.z-z)>.0005)invalidate();
     const zoomMoved=Math.abs(camera.position.z-lastCameraZ.current)>.0001;lastCameraZ.current=camera.position.z;
     camera.lookAt(0,0,-85);camera.updateMatrixWorld();
     if(mode==='clue'&&root.current)root.current.dataset.clueProjection=JSON.stringify([...clue.frames.values()].filter(f=>f.depthIndex===0).map(f=>({id:f.channelId,xy:f.position.clone().project(camera).toArray(),size:[f.width,f.height]})));
@@ -336,6 +343,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       fade.tunnel=tunnel;fade.depth=frame.depthIndex;fade.channel=frame.channelId;
     }
     fade.progress=THREE.MathUtils.clamp(fade.progress+(photoVisible?1:-1)*dt/FIFTH_HOVER.transitionSeconds,0,1);
+    if((fade.progress>0&&fade.progress<1)||(current.current!==null&&leaveAge.current>0))invalidate();
     material.uniforms.uSelectedTunnel.value=fade.progress>0?fade.tunnel:-1;
     material.uniforms.uSelectedLocalDepth.value=fade.depth;
     material.uniforms.uFrontBlend.value=THREE.MathUtils.smoothstep(fade.progress,0,1);
@@ -376,6 +384,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
 export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered}:{items:ArchiveDestination[]|null;
   anchor:PortalAnchor|null;motion:MutableRefObject<Motion>;
   onClose:()=>void;onCovered:()=>void;onNavigate:(item:ArchiveDestination)=>void}){
+  const wake=useRef<()=>void>(()=>{});
   const root=useRef<HTMLDivElement>(null),input=useRef<Input>({x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0});
   const [active,setActive]=useState<ArchiveFrame|null>(null);
   const [detail,setDetail]=useState<ArchiveDestination|null>(null);
@@ -454,11 +463,12 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
     if(!open)return;
     const previous=document.activeElement as HTMLElement|null;root.current?.focus({preventScroll:true});
     const surface=root.current;
-    const wheel=(event:WheelEvent)=>{if(detailRef.current||(event.target as Element).closest('.fifth-preview-controls,.fifth-top-navigation,.clue-scale-controller,.clue-explorer'))return;
+    const wheel=(event:WheelEvent)=>{wake.current();if(detailRef.current||(event.target as Element).closest('.fifth-preview-controls,.fifth-top-navigation,.clue-scale-controller,.clue-explorer'))return;
       if(modeRef.current==='clue'&&!transit.current.active&&!event.shiftKey)return;
       event.preventDefault();event.stopPropagation();if(!transit.current.active&&event.deltaY){if(event.shiftKey)input.current.manual=Math.sign(event.deltaY);else input.current.zoom=THREE.MathUtils.clamp(input.current.zoom+event.deltaY*.025,-5,22);}};
     surface?.addEventListener('wheel',wheel,{passive:false});
     const key=(event:KeyboardEvent)=>{
+      wake.current();
       if(detailRef.current)return;
       if((event.target as Element)?.closest('.clue-explorer')&&event.key!=='Escape'&&event.key!=='Tab')return;
       if(event.key==='F4'){event.preventDefault();if(!event.repeat&&!transit.current.active)setPreviewSettingsOpen(value=>!value);return;}
@@ -479,23 +489,24 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
     style={!open?{clipPath:'none'}:arrived?undefined:{clipPath:initialPortalClip(anchor!)}}
     tabIndex={open?-1:undefined} aria-hidden={!open} aria-label="五维档案空间"
     onPointerMove={event=>{
+      wake.current();
       if(transit.current.active||detailRef.current)return;
       if(event.currentTarget.scrollTop>10||(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){input.current.inside=false;input.current.revision++;return;}
       const r=event.currentTarget.getBoundingClientRect();const x=event.clientX-r.left,y=event.clientY-r.top;
       if(Math.hypot(x-input.current.x,y-input.current.y)>.2||!input.current.inside)input.current.revision++;
       input.current.x=x;input.current.y=y;input.current.inside=true;
-    }} onPointerLeave={()=>{input.current.inside=false;input.current.revision++;}}
-    onClick={event=>{if(!detailRef.current&&!transit.current.active&&event.currentTarget.scrollTop<10&&!(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){
+    }} onPointerLeave={()=>{wake.current();input.current.inside=false;input.current.revision++;}}
+    onClick={event=>{wake.current();if(!detailRef.current&&!transit.current.active&&event.currentTarget.scrollTop<10&&!(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){
       const r=event.currentTarget.getBoundingClientRect();input.current.x=event.clientX-r.left;input.current.y=event.clientY-r.top;
       input.current.click=true;
     }}}>
-    <Canvas frameloop={open?'always':'never'} camera={{position:[0,0,FIFTH_SPACE.cameraZ],fov:FIFTH_SPACE.fov,near:.1,far:FIFTH_SPACE.far}}
-      dpr={[1,1.5]} gl={{antialias:true,powerPreference:'high-performance'}}>
+    {open&&<Canvas frameloop={arrived?'demand':'always'} onCreated={state=>{wake.current=()=>state.invalidate();}} camera={{position:[0,0,FIFTH_SPACE.cameraZ],fov:FIFTH_SPACE.fov,near:.1,far:FIFTH_SPACE.far}}
+      dpr={[1,1.25]} gl={{antialias:true,powerPreference:'high-performance'}}>
       {items&&anchor&&<>
         {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} onCovered={onCovered} onArrived={finishTransit}/>}
         <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
       </>}
-    </Canvas>
+    </Canvas>}
     {open&&<>
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}

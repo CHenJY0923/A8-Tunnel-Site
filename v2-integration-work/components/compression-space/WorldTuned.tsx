@@ -5,7 +5,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SPACE, layout, makeTracks, sheetVertex, wallPose, smooth, type Archive, type Case, type Track, type Layout } from './model-tuned';
 import { DENSE_ZONE,makeDenseTracks,densityOffset,restorePeak,baseCompression,readingDepth,type DenseTrack } from './single-density';
-import { progressivePictures, type Pictures } from './textures-square';
+import { draftPictures, acquireCloseup, type Pictures } from './textures-square';
 import { resizeViews, pointerRay, type Views } from './views-tuned';
 import { poseV1Cycle as pose, ringWindow, innerWallBack } from './v1-cycle-tuned';
 import { DEFAULT_TUNING, TUNING_LIMITS, type Tuning } from './tuning';
@@ -87,7 +87,23 @@ function shader(shared:Shared) {
     stencilWrite:true,stencilRef:1,stencilFunc:THREE.AlwaysStencilFunc,stencilZPass:THREE.ReplaceStencilOp });
 }
 
-function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horizontalPhase,denseOrigin,onAssetReady,onOpen,onIndex}: {
+// All flat panels share the same UVs. Only folding sheets need writable vertices.
+const flatPanel=new THREE.PlaneGeometry(1,1);
+flatPanel.computeBoundingSphere();
+
+function PanelBatch({children,complete}:{children:React.ReactElement[];complete:MutableRefObject<boolean>}){
+  const [limit,setLimit]=useState(24);
+  useEffect(()=>{
+    complete.current=limit>=children.length;
+    if(complete.current)return;
+    const frame=requestAnimationFrame(()=>setLimit(n=>n+48));
+    return ()=>cancelAnimationFrame(frame);
+  },[limit,children.length,complete]);
+  return <>{children.slice(0,limit)}</>;
+}
+
+function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress,horizontalPhase,denseOrigin,onAssetReady,onOpen,onIndex}: {
+  batch:{remaining:number;staged:WeakSet<THREE.Texture>};
   track:Track|DenseTrack|FiniteTrack;rings:number;motion:MutableRefObject<Motion>;shared:Shared;views:Views;l:Layout;modeMix:MutableRefObject<number>;rightProgress:MutableRefObject<number>;horizontalPhase:MutableRefObject<number>;
   denseOrigin:number|null;
   onAssetReady:(id:string)=>void;
@@ -95,37 +111,46 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
   onIndex:(entry:Case,anchor:StripAnchor)=>void;
 }) {
   const {gl}=useThree(); const group=useRef<THREE.Group>(null);
-  const face=useRef<THREE.Mesh>(null); const box=useRef<THREE.Mesh>(null);
-  const amount=useRef(0), phase=useRef('wall');
+  const face=useRef<THREE.Mesh>(null);
+  const amount=useRef(0);
   const isDense='denseDepth' in track;
   const isFinite='finiteOnly' in track;
   const instanceId=isDense?`dense:${track.side}:${track.slot}:${track.index}`
     :isFinite?`finite:${track.side}:${track.slot}:${track.index}`
     :`${track.transfer?'transport':track.side}:${track.slot}:${track.index}`;
-  const lastShape=useRef('');
-  const [maps,setMaps]=useState<Pictures|null>(null);
+  const bounds=useMemo(()=>denseOrigin===null?null:finiteSingleRange(denseOrigin,l),[denseOrigin,l]);
+  const lastShape=useRef('flat');
+  const draft=useRef<Pictures|null>(null);
+  const currentMap=useRef<Pictures|null>(null);
+  const release=useRef<(()=>void)|null>(null);
   const material=useMemo(()=>shader(shared),[shared]);
-  // Keep real strip thickness without exposing untextured grey side bars.
-  const sideMaterial=useMemo(()=>shader(shared),[shared]);
+
   // Flat repeated stations need no curved subdivisions; transport sheets keep them.
-  const geometry=useMemo(()=>new THREE.PlaneGeometry(1,1,track.transfer?128:1,1),[track.transfer]);
+  const geometry=useMemo(()=>track.transfer?new THREE.PlaneGeometry(1,1,128,1):flatPanel,[track.transfer]);
   const baseQuat=useRef(new THREE.Quaternion()), targetQuat=useRef(new THREE.Quaternion());
   const euler=useMemo(()=>new THREE.Euler(0,0,0,'YXZ'),[]);
-  useEffect(()=>progressivePictures(track.entry,gl.capabilities.getMaxAnisotropy(),maps=>{
-    setMaps(maps);
-    onAssetReady(track.entry.id);
-  }),[track.entry,gl,onAssetReady]);
   useEffect(()=>{
-    if(!maps)return;
-    material.uniforms.uColor.value=maps.color;material.uniforms.uLabel.value=maps.label;
-    material.uniforms.uLabelFraction.value=maps.labelFraction;
-    sideMaterial.uniforms.uColor.value=maps.color;
-    sideMaterial.uniforms.uLabel.value=maps.label;
-    sideMaterial.uniforms.uLabelFraction.value=0;
-  },[maps,material,sideMaterial]);
-  useEffect(()=>()=>{material.dispose();sideMaterial.dispose();geometry.dispose();},[material,sideMaterial,geometry]);
+    let live=true;
+    draftPictures(track.entry).then(maps=>{
+      if(!live)return;
+      currentMap.current=draft.current=maps;
+      onAssetReady(track.entry.id);
+    });
+    return ()=>{
+      live=false;
+      release.current?.();release.current=null;
+      currentMap.current=draft.current=null;
+    };
+  },[track.entry,onAssetReady]);
+  useEffect(()=>()=>{material.dispose();if(geometry!==flatPanel)geometry.dispose();},[material,geometry]);
   useFrame((_,delta)=>{
-    if(!group.current || !face.current || !box.current)return;
+    if(!group.current || !face.current)return;
+    const maps=currentMap.current;
+    if(!maps||(modeMix.current>=.999&&(track.transfer||track.side===1&&track.slot>=4))){
+      group.current.visible=false;
+      if(release.current){release.current();release.current=null;currentMap.current=draft.current;}
+      return;
+    }
     const trackProgress=track.side===1&&!track.transfer
       ?rightProgress.current+horizontalPhase.current*(1-Math.pow(1-modeMix.current,1.5))
       :motion.current.progress;
@@ -138,11 +163,10 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
       ?isFinite?track.finiteDepth:finiteRowDepth(track.index,denseOrigin,l):null;
     const p=fixedDepth!==null&&!isFinite?{...basePose,
       z:THREE.MathUtils.lerp(basePose.z,motion.current.progress-fixedDepth,modeWeight)}:basePose;
-    phase.current=p.phase;
     const merge=1-Math.pow(1-modeMix.current,1.5);
     const joiningSheet=track.transfer || track.side===1&&track.slot>=4;
     const focus=denseOrigin===null?0:modeWeight;
-    const bounds=denseOrigin===null?null:finiteSingleRange(denseOrigin,l);
+
     const normalAbsolute=isDense?track.normalDepth:fixedDepth;
     const inDense=isDense||!track.transfer&&bounds!==null&&normalAbsolute!==null&&
       normalAbsolute>=bounds.denseStart-1e-7&&normalAbsolute<=bounds.denseEnd+1e-7;
@@ -163,9 +187,26 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
       && presence>.001
       && (!(isDense||isFinite||modeWeight>=.999&&fixedDepth!==null)
         || renderDepth>=l.nearDepth && renderDepth<=l.farDepth+5);
+    const near=group.current.visible&&p.phase==='wall'&&renderDepth>-1&&
+      (renderDepth<(release.current?10:7)||motion.current.hoveredInstanceId===instanceId);
+    if(!near&&release.current){
+      release.current();release.current=null;currentMap.current=draft.current;
+    }else if(near&&!release.current&&!motion.current.paused){
+      release.current=acquireCloseup(track.entry,gl.capabilities.getMaxAnisotropy(),value=>{currentMap.current=value;});
+    }
+    if(!group.current.visible){
+      material.uniforms.uColor.value=null;material.uniforms.uLabel.value=null;return;
+    }
+    if(!batch.staged.has(maps.color)){
+      if(batch.remaining<=0&&renderDepth>8){group.current.visible=false;return;}
+      batch.remaining--;
+      batch.staged.add(maps.color);
+    }
+    material.uniforms.uColor.value=maps.color;
+    material.uniforms.uLabel.value=maps.label;
     const side=track.transfer?(p.x<0?-1:1):track.side;
     const layer=p.phase==='compressed'?3:side<0?1:2;
-    group.current.layers.set(layer);face.current.layers.set(layer);box.current.layers.set(layer);
+    group.current.layers.set(layer);face.current.layers.set(layer);
     amount.current=THREE.MathUtils.damp(amount.current,motion.current.hoveredInstanceId===instanceId&&!motion.current.dragging?1:0,11,delta);
     const a=amount.current;
     group.current.position.set(track.transfer?p.x*(1-merge):p.x-track.side*l.axisOffset*merge,p.y,-renderDepth);
@@ -228,7 +269,7 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
     face.current.userData.activeExpandedPhoto=raised && motion.current.hoveredInstanceId===instanceId;
     // Keep the transport phase and its timing, but remove the visible centre
     // compression bars from the dual-tunnel scene.
-    face.current.visible=p.phase!=='compressed';box.current.visible=false;
+    face.current.visible=p.phase!=='compressed';
     face.current.scale.set(p.curve?1:p.width,p.curve?1:p.height,1);
     const shape=p.curve?`${p.curve.side}:${p.curve.row}:${p.curve.centre.toFixed(6)}:${p.curve.length.toFixed(6)}:${l.blockDepth}`:'flat';
     if(lastShape.current!==shape) {
@@ -243,17 +284,12 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
       }
       positions.needsUpdate=true;geometry.computeBoundingSphere();lastShape.current=shape;
     }
-    box.current.scale.set(p.width,p.height,SPACE.thickness);
-    // The front face is at the SAME world Z as the calculated intake edge.
-    box.current.position.z=-SPACE.thickness/2;
     const compressed=p.phase==='compressed';
     const stripHighlight=compressed&&!motion.current.dragging&&motion.current.hoveredId===track.entry.id?1:0;
     const squash=THREE.MathUtils.clamp(p.squash,0,1);
     material.uniforms.uContentSquash.value=1-(1-squash)*(1-squash);
     material.uniforms.uHover.value=compressed?0:a;
-    sideMaterial.uniforms.uHover.value=compressed?0:a;
     material.uniforms.uStripHighlight.value=stripHighlight;
-    sideMaterial.uniforms.uStripHighlight.value=stripHighlight;
     group.current.userData.caseId=track.entry.id;
     group.current.userData.dense=isDense;
     group.current.userData.instanceId=instanceId;
@@ -267,37 +303,12 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
   });
   const click=(e:ThreeEvent<MouseEvent>)=>{
     e.stopPropagation();if(motion.current.dragging || Math.abs(e.delta)>6)return;
-    if(phase.current==='compressed' && box.current) {
-      const rect=gl.domElement.getBoundingClientRect();
-      const isRight=e.nativeEvent.clientX-rect.left>=rect.width/2;
-      const view=isRight?views.right:views.left;
-      const viewOffset=isRight?rect.width/2:0;
-      box.current.updateWorldMatrix(true,false);view.updateMatrixWorld();
-      const xs:number[]=[],ys:number[]=[];
-      for(const x of [-.5,.5])for(const y of [-.5,.5]) {
-        const corner=box.current.localToWorld(new THREE.Vector3(x,y,.5)).project(view);
-        xs.push(viewOffset+(corner.x+1)*rect.width/4);
-        ys.push((1-corner.y)*rect.height/2);
-      }
-      onIndex(track.entry,{x:Math.min(...xs),y:Math.min(...ys),
-        width:Math.max(2,Math.max(...xs)-Math.min(...xs)),
-        height:Math.max(2,Math.max(...ys)-Math.min(...ys))});
-      gl.domElement.style.cursor='';
-      return;
-    }
     onOpen(track.entry,e.nativeEvent.clientX,e.nativeEvent.clientY);
   };
   return <group ref={group}>
-    <mesh ref={face} geometry={geometry} material={material}
+    <mesh ref={face} dispose={null} geometry={geometry} material={material}
       raycast={(ray,hits)=>{if(face.current?.visible&&group.current?.visible)THREE.Mesh.prototype.raycast.call(face.current,ray,hits);}}
       onClick={click}>
-    </mesh>
-    <mesh ref={box} material={[sideMaterial,sideMaterial,sideMaterial,sideMaterial,material,material]}
-      raycast={(ray,hits)=>{if(box.current?.visible&&group.current?.visible)THREE.Mesh.prototype.raycast.call(box.current,ray,hits);}}
-      onClick={click}
-      onPointerOver={()=>{if(phase.current==='compressed')gl.domElement.style.cursor='pointer';}}
-      onPointerOut={()=>{gl.domElement.style.cursor='';}}>
-      <boxGeometry args={[1,1,1]}/>
     </mesh>
   </group>;
 }
@@ -507,6 +518,20 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   const plan=useMemo(()=>({...basePlan,tracks:journey?.normal??basePlan.tracks}),[basePlan,journey]);
   const densePlan=journey?.dense??baseDensePlan;
   const finiteTail=journey?.tail??baseFiniteTail;
+  // Skip the collapsed second ceiling and transport strips on the initial
+  // single-tunnel visit. Once dual mode is used, keep both sets for morphing.
+  const [dualVisited,setDualVisited]=useState(tunnelMode==='dual');
+  useEffect(()=>{if(tunnelMode==='dual')setDualVisited(true);},[tunnelMode]);
+  const panels=useMemo<(Track|DenseTrack|FiniteTrack)[]>(()=>{
+    const walls=dualVisited?plan.tracks:plan.tracks.filter(t=>!t.transfer&&!(t.side===1&&t.slot>=4));
+    // Mount complete rows on all four walls before their distant neighbours.
+    const ordered=[...walls,...finiteTail,...densePlan].map(track=>{
+      const depth='denseDepth' in track?track.denseDepth:'finiteDepth' in track?track.finiteDepth:
+        denseOrigin===null?track.index*l.spacing:finiteRowDepth(track.index,denseOrigin,l);
+      return {track,distance:Math.abs(depth-motion.current.progress)};
+    });
+    return ordered.sort((a,b)=>a.distance-b.distance).map(item=>item.track);
+  },[dualVisited,plan,finiteTail,densePlan,denseOrigin,l,motion]);
   const sites=useMemo(()=>denseOrigin===null?[]:anomalySites(denseOrigin,l),[denseOrigin,l]);
   motion.current.openArchiveSpace=anchor=>{
     if(motion.current.paused)return;
@@ -539,11 +564,13 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   // Each mesh updates its own texture. Re-render the whole gallery just once
   // when the last required preview has landed, not on every image decode.
   const resolvedAssets=useRef(new Set<string>());
+  // Spread initial WebGL uploads across frames. Nearest rows go first.
+  const mounted=useRef(false);
+  const batch=useMemo(()=>({remaining:0,staged:new WeakSet<THREE.Texture>()}),[]);
+  useFrame(()=>{batch.remaining=16;},-1);
   const [sceneReady,setSceneReady]=useState(false);
   const assetReady=useCallback((id:string)=>{resolvedAssets.current.add(id);},[]);
-  useFrame(()=>{
-    if(!sceneReady&&plan.tracks.every(track=>resolvedAssets.current.has(track.entry.id)))setSceneReady(true);
-  });
+
   const hoverRay=useMemo(()=>new THREE.Raycaster(),[]);
   motion.current.activateAnomaly=(siteId,clientX,clientY)=>{
     scene.updateMatrixWorld(true);
@@ -683,6 +710,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   // Scissor only divides the two observation windows; ordinary depth testing
   // still handles the photos, compressed solids and their mutual occlusion.
   useFrame(()=>{
+    if(!sceneReady&&mounted.current&&batch.remaining>0&&panels.every(track=>resolvedAssets.current.has(track.entry.id)))setSceneReady(true);
     // Pick against this frame's actual geometry, after all mesh transforms.
     // The same CSS-coordinate camera/ray mapping is used for hover and click.
     const state=motion.current;
@@ -760,15 +788,11 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     <ScaleSigns motion={motion} l={l} modeMix={modeMix} origin={denseOrigin}/>
     {sites.map(site=><WallAnomaly key={site.id} site={site} motion={motion} l={l} modeMix={modeMix} views={views}
       origin={denseOrigin} rightProgress={rightProgress} onEnter={enterAnomaly}/>)}
-    {plan.tracks.map(track=><CaseMesh key={`${track.transfer?'transport':track.side}:${track.slot}:${track.index}`} track={track} rings={plan.rings}
-      motion={motion} shared={shared} views={views} l={l} modeMix={modeMix} rightProgress={rightProgress} denseOrigin={denseOrigin}
-      horizontalPhase={horizontalPhase} onAssetReady={assetReady} onOpen={onOpen} onIndex={onIndex}/>)}
-    {densePlan.map(track=><CaseMesh key={`dense:${track.slot}:${track.denseOrder}`} track={track} rings={plan.rings}
-      motion={motion} shared={shared} views={views} l={l} modeMix={modeMix} rightProgress={rightProgress} denseOrigin={denseOrigin}
-      horizontalPhase={horizontalPhase} onAssetReady={assetReady} onOpen={onOpen} onIndex={onIndex}/>)}
-    {finiteTail.map(track=><CaseMesh key={`finite:${track.side}:${track.slot}:${track.index}`} track={track} rings={plan.rings}
-      motion={motion} shared={shared} views={views} l={l} modeMix={modeMix} rightProgress={rightProgress} denseOrigin={denseOrigin}
-      horizontalPhase={horizontalPhase} onAssetReady={assetReady} onOpen={onOpen} onIndex={onIndex}/>)}
+    <PanelBatch complete={mounted}>{panels.map(track=>
+      <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index}
+        track={track} rings={plan.rings} motion={motion} shared={shared} views={views} l={l} modeMix={modeMix}
+        rightProgress={rightProgress} denseOrigin={denseOrigin} horizontalPhase={horizontalPhase}
+        onAssetReady={assetReady} onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch>
     <SceneReady ready={sceneReady} movingScene/>
   </>;
 }

@@ -373,7 +373,8 @@ function ImageArchivePlane({
 }) {
   const preview = cachedFifthPreview(entry);
   const aspect = preview?.aspect ?? 4/3;
-  const gl = useThree((renderer) => renderer.gl);
+  const gl=useThree(root=>root.gl);
+  const invalidate=useThree(root=>root.invalidate);
   const meshRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
   const size = target?.size ?? stableSize(entry);
@@ -390,10 +391,10 @@ function ImageArchivePlane({
     if (!selected) return;
     let live = true;
     loadTunnelPreview(entry).then(({image}) => {
-      if (live) { texture.image = image; texture.needsUpdate = true; }
+      if (live) { texture.image = image; texture.needsUpdate = true; invalidate(); }
     }).catch(() => {});
     return () => { live = false; };
-  }, [selected,entry,texture]);
+  }, [selected,entry,texture,invalidate]);
   const dimensions = useMemo(() => imageDimensions(texture, size), [texture, size]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     uniforms: { uMap: { value: texture }, uCover: {value:new THREE.Vector2(Math.min(1,4/3/aspect),Math.min(1,aspect*3/4))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
@@ -410,12 +411,14 @@ function ImageArchivePlane({
 
   // Upload offscreen textures now, not on their first visible frame.
   useEffect(() => { gl.initTexture(texture); }, [gl, texture]);
+  useEffect(()=>{invalidate();},[hovered,invalidate]);
   useEffect(() => () => texture.dispose(), [texture]);
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => { document.body.style.cursor = ''; }, []);
 
   usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, layoutMode, controlRef, selected, hovered });
-  useFrame((_, delta) => {
+  useFrame(({invalidate}, delta) => {
+    delta=Math.min(delta,.05);
     const detailActive = state === 'focusing' || state === 'revealing' || state === 'detail';
     if (state === 'closing') {
       closeStart.current ??= {
@@ -434,6 +437,7 @@ function ImageArchivePlane({
       material.uniforms.uOpacity.value = THREE.MathUtils.damp(material.uniforms.uOpacity.value, detailActive && !selected ? 0.16 : 1, 8, delta);
       material.uniforms.uSaturation.value = THREE.MathUtils.damp(material.uniforms.uSaturation.value, selected || hovered ? 1 : 0, 9, delta);
     }
+    if(state!=='closing' && Math.abs(material.uniforms.uSaturation.value-(selected||hovered?1:0))>.003)invalidate();
     const closingProgress = state === 'closing'
       ? THREE.MathUtils.clamp((performance.now() - stateStartedAt.current) / 1000 / CLOSE_DURATION_SECONDS, 0, 1)
       : 0;
@@ -626,7 +630,19 @@ function SphereGroup({
   const [uploaded, setUploaded] = useState(false);
   // During staging the square loader covers the canvas. Keep transforms
   // updating, but skip GPU draws of incomplete batches.
+  const invalidate=useThree(root=>root.invalidate);
+  const settlingUntil=useRef(0);
+  useEffect(()=>{
+    settlingUntil.current=performance.now()+1100;
+    invalidate();
+  },[state,uploaded,layout,invalidate]);
   useFrame(({ gl, scene, camera }) => {
+    const control=controlRef.current;
+    const moving=Math.abs(control.yaw-control.targetYaw)+Math.abs(control.pitch-control.targetPitch)
+      +Math.abs(control.radiusScale-control.targetRadiusScale)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
+    if(moving>.0001 || performance.now()<settlingUntil.current ||
+      document.documentElement.dataset.pageTransition==='active' ||
+      (state==='closing'&&selectedId!==null)||['focusing','revealing','expanding','reforming'].includes(state))invalidate();
     if (uploaded) gl.render(scene, camera);
   }, 1);
   const assetReady = useCallback((id: string) => {
@@ -650,6 +666,7 @@ function SphereGroup({
     const group = groupRef.current;
     if (!group) return;
     const control = controlRef.current;
+    delta=Math.min(delta,.05);
     if (browseReady && !control.dragging) {
       control.targetYaw += control.velocityYaw * delta;
       control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + control.velocityPitch * delta, -0.82, 0.82);
@@ -1055,6 +1072,7 @@ export default function ArchiveSearch({
   const [state, setState] = useState<InteractionState>('initial');
   const [selected, setSelected] = useState<SelectedEntry | null>(null);
   const [viewportAspect, setViewportAspect] = useState(() => typeof window === 'undefined' ? 16 / 9 : window.innerWidth / Math.max(1, window.innerHeight));
+  const wake = useRef<()=>void>(()=>{});
   const [zoomReadout, setZoomReadout] = useState(100);
   const stateStartedAt = useRef(0);
   const pointerRef = useRef<PointerTracker>({ down: false, x: 0, y: 0, startX: 0, startY: 0, startTime: 0, distance: 0 });
@@ -1237,6 +1255,7 @@ export default function ArchiveSearch({
   useEffect(() => {
     const move = (event: PointerEvent) => {
       if (!pointerRef.current.down || controlsLocked) return;
+      wake.current();
       const dx = event.clientX - pointerRef.current.x;
       const dy = event.clientY - pointerRef.current.y;
       pointerRef.current.distance = Math.hypot(event.clientX - pointerRef.current.startX, event.clientY - pointerRef.current.startY);
@@ -1270,6 +1289,7 @@ export default function ArchiveSearch({
     if (controlsLocked) return;
     event.preventDefault();
     const control = controlRef.current;
+    wake.current();
     control.targetRadiusScale = THREE.MathUtils.clamp(control.targetRadiusScale + event.deltaY * 0.00052, ZOOM_MIN_SCALE, ZOOM_MAX_SCALE);
     setZoomReadout(Math.round(100 / control.targetRadiusScale));
   };
@@ -1281,7 +1301,7 @@ export default function ArchiveSearch({
         onClick={()=>setNight(value=>!value)}>{night?<Moon/>:<Sun/>}</button>
       <a className="search-return" href="/A8-Tunnel-Site/" aria-label="返回隧道"><ArrowLeft aria-hidden="true"/><span>返回隧道</span></a>
       <div className="search-stage" onPointerDown={handlePointerDown} onWheel={handleWheel}>
-        <Canvas camera={{ position: [0, 0, 0], fov: CAMERA_FOV, near: 0.05, far: 260 }} dpr={[1, 1.45]} gl={{ alpha: true, antialias: true }}>
+        <Canvas frameloop="demand" onCreated={root=>{wake.current=()=>root.invalidate();}} camera={{ position: [0, 0, 0], fov: CAMERA_FOV, near: 0.05, far: 260 }} dpr={[1, 1.2]} gl={{ alpha: true, antialias: true }}>
           <SearchCameraController
             selected={selected}
             state={state}

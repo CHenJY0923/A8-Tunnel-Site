@@ -1,5 +1,5 @@
 import {startTransition,lazy,Suspense,useState,useEffect,useCallback} from 'react';
-import {loadTunnelPreview,preloadColorPack,warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
+import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
 
@@ -12,15 +12,8 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
    if (resuming) return;
    delete document.documentElement.dataset.pageTransition;
    void loadHome().catch(() => {});
-   for (const entry of archive.entries) {
-     if (entry.category === 'E1') void loadTunnelPreview(entry).catch(() => {});
-   }
-   void preloadColorPack();
-   void warmFifthPreviews(archive.entries, 6);
-   const timer = window.setTimeout(() => {
-     startTransition(() => setLoadScene(true));
-   }, 150);
-   return () => clearTimeout(timer);
+   // Only fetch the small shared pack. Keep both 3D contexts off the intro.
+   void warmFifthPreviews(archive.entries, 3);
  }, [archive, resuming]);
  const [loadScene, setLoadScene] = useState(resuming);
 
@@ -31,6 +24,10 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
    window.addEventListener('tunnel-scene-ready', prepared);
    return () => window.removeEventListener('tunnel-scene-ready', prepared);
  }, []);
+ const enter = useCallback(() => {
+   // Give the compositor a painted frame before creating the WebGL renderer.
+   requestAnimationFrame(() => requestAnimationFrame(() => startTransition(() => setLoadScene(true))));
+ }, []);
  const finish = useCallback(() => setOpening(false), []);
  return <>
    {loadScene && <div ref={node => { if (node) node.inert = opening; }} aria-hidden={opening || undefined}>
@@ -38,6 +35,6 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
        <Home archive={archive} skipOpening preparing={opening}/>
      </Suspense>
    </div>}
-   {opening && <OpeningCircles ready={ready} onEnter={() => setLoadScene(true)} onComplete={finish}/>}
+   {opening && <OpeningCircles ready={ready} onEnter={enter} onComplete={finish}/>}
  </>;
 }

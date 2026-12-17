@@ -142,7 +142,8 @@ function drawOpeningGradient(
   depth.addColorStop(.48, color(151, 72, 19));
   depth.addColorStop(1, `hsl(${151 + hue} 72% 27% / 0)`);
   ctx.fillStyle = depth;
-  ctx.fillRect(0, 0, width, height);
+  const extent = shortSide * .16;
+  ctx.fillRect(x - extent, y - extent, extent * 2, extent);
 
   if (grain) {
     ctx.fillStyle = grain;
