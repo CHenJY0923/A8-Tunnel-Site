@@ -9,6 +9,7 @@ import V2CompressionChannel, { V2_COMPRESSION } from './V2CompressionChannel';
 import type { CompressionProjection } from './V2CompressionChannel';
 import { markTunnelSceneReady } from './PageTransition';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArchiveDetailCard } from './compression-space/ArchiveChrome';
 import type {
   AnimationEvent as ReactAnimationEvent,
   CSSProperties,
@@ -157,12 +158,6 @@ function buildSceneSegments(entries: Entry[]): SceneSegmentPlan[] {
   }));
 }
 
-const INFO_CATEGORY_LABELS: Record<string, string> = {
-  art: '艺术档案',
-  literature: '文学文本',
-  social: '社会素材',
-  form: '形式语言',
-};
 
 function formatArchiveId(value: string) {
   return value;
@@ -179,16 +174,6 @@ function normalizeArchiveTags(tags: string[] = []) {
   ];
 }
 
-function getArchiveTags(entry: Entry) {
-  const original = normalizeArchiveTags(entry.tags);
-  if (original.length) return original;
-  return normalizeArchiveTags([
-    ...(entry.tunnelTypes || []),
-    entry.tunnelType || '',
-    entry.domain || '',
-    ...(entry.tunnelFunctions || []),
-  ]).slice(0, 4);
-}
 
 function seededShuffle<T>(values: T[], seed = 0x51f15e) {
   const result = values.slice();
@@ -890,87 +875,6 @@ function TunnelSignal({ depth }: { depth: number }) {
   );
 }
 
-function revealStep(step: number) {
-  return { '--reveal-step': step } as CSSProperties;
-}
-
-function ArchiveDetailCard({
-  entry,
-  phase,
-  origin,
-  onClose,
-  onAnimationEnd,
-}: {
-  entry: Entry;
-  phase: DetailPhase;
-  origin: { x: number; y: number };
-  onClose: () => void;
-  onAnimationEnd: (event: ReactAnimationEvent<HTMLElement>) => void;
-}) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const facts = [
-    { label: '作品', value: entry.title },
-    { label: '作者', value: entry.author || entry.source || '—' },
-    { label: '年代', value: entry.year || '—' },
-    { label: '类型', value: INFO_CATEGORY_LABELS[entry.category] || entry.categoryLabel },
-  ];
-  const cardStyle = {
-    '--archive-origin-x': origin.x + 'px',
-    '--archive-origin-y': origin.y + 'px',
-  } as CSSProperties;
-
-  return (
-    <div className={'archive-detail-layer is-' + phase}>
-      <button type="button" className="archive-detail-backdrop" onClick={onClose} aria-label="关闭档案卡" />
-      <aside
-        className="archive-detail-card"
-        style={cardStyle}
-        role="dialog"
-        aria-modal="true"
-        aria-label={entry.title + ' 档案资料'}
-        onAnimationEnd={onAnimationEnd}
-      >
-        <figure className="archive-detail-visual">
-          {entry.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={entry.image} alt={entry.title} loading="eager" />
-          ) : (
-            <span className="archive-image-missing" aria-hidden="true" />
-          )}
-        </figure>
-        <div className="archive-detail-copy">
-          <button type="button" className="archive-detail-close" onClick={onClose} aria-label="关闭档案卡">×</button>
-          <h2 className="archive-detail-id archive-detail-reveal" style={revealStep(0)}>
-            {formatArchiveId(entry.catalogueNumber || entry.id)}
-          </h2>
-          <dl className="archive-detail-facts">
-            {facts.map(({ label, value }, index) => (
-              <div className="archive-detail-reveal" style={revealStep(index + 1)} key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <section className="archive-detail-description archive-detail-reveal" style={revealStep(5)}>
-            <h3>简介</h3>
-            <p>{entry.description || '—'}</p>
-          </section>
-          <section className="archive-detail-tags archive-detail-reveal" style={revealStep(6)}>
-            <div>{getArchiveTags(entry).map((tag) => <span key={tag}>{tag}</span>)}</div>
-          </section>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
 export default function TunnelExplorerV2({ archive }: { archive: Archive }) {
   const entries = useMemo(
     () => archive.entries.map((entry) => ({
@@ -1278,6 +1182,7 @@ export default function TunnelExplorerV2({ archive }: { archive: Archive }) {
             phase={detailPhase}
             origin={detailOrigin}
             onClose={closeEntry}
+            theme={lightsOff ? 'night' : 'day'}
             onAnimationEnd={finishDetailAnimation}
           />
         )}

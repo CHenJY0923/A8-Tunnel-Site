@@ -158,8 +158,11 @@ export function CaseLinks({entries,relations,group,night,enabled,note}:{entries:
   useEffect(()=>()=>{lines.geometry.dispose();lines.wire.dispose();},[lines]);
   useEffect(()=>{
     invalidate();
-    if(!enabled&&note.current)note.current.textContent='';
-  },[night,enabled,invalidate,note]);
+    if (!enabled) {
+      if (note.current) note.current.textContent = '';
+      for (const child of group.current?.children ?? []) child.userData.linked = false;
+    }
+  },[night,enabled,invalidate,note,group]);
   useFrame(({camera,size},dt)=>{
     if(!group.current||!enabled)return;
     const {byId,positions,style,geometry,uniforms}=lines;
@@ -204,6 +207,14 @@ export function CaseLinks({entries,relations,group,night,enabled,note}:{entries:
     } else {
       chosen.push(...idleSegments(cards, relations, size));
       if (note.current?.textContent) note.current.textContent = '';
+    }
+    const linkedIds = hot && !night ? new Set(chosen.map(edge => edge.a === hot ? edge.b.entry.id : edge.a.entry.id)) : null;
+    for (const child of group.current.children) {
+      const linked = linkedIds?.has(child.userData.entryId) ?? false;
+      if (child.userData.linked !== linked) {
+        child.userData.linked = linked;
+        invalidate();
+      }
     }
     const next=new Map<string,number>();
     let n=0;

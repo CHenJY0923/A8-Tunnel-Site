@@ -12,8 +12,9 @@ import FifthTopNavigation from './FifthTopNavigation';
 import ClueScaleController from './ClueScaleController';
 import {initialPortalClip,TRAVEL_DISTANCE,type PortalAnchor,type TransitState} from './time-tunnel';
 import './fifth-space.css';
-import {FIFTH_HOVER,coverUV,isForegroundFrame} from './fifth-hover-layers';
+import {FIFTH_HOVER,coverUV} from './fifth-hover-layers';
 import {createFramePicker} from './fifth-picking';
+import {createColorFramePicker} from './fifth-color-picking';
 import {clueLayout,clueFrameCapacity,CLUE_DENSITY,CLUE_SECONDS,type ClueScale} from './fifth-clue';
 import ClueRelations from './ClueRelations';
 import ClueExplorer from './ClueExplorer';
@@ -89,19 +90,26 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const frames=useMemo(()=>baseFrames.map(f=>({...f,position:f.position.clone(),quaternion:f.quaternion.clone(),corners:f.corners.map(c=>c.clone())})),[baseFrames]);
   const layoutMix=useRef(0),wasMoving=useRef(false);
   const layoutDirty=useRef(true);
+  const pointerChangedLayout=useRef<typeof clue|null>(null);
+  const lastReportedMode=useRef<string|null>(null);
+  const lastReportedFocus=useRef<string|null>(null);
   useEffect(()=>{layoutDirty.current=true;invalidate();},[clue,baseFrames,focus,clueNight,mode,invalidate]);
   const reflow=useRef<{layout:ReturnType<typeof clueLayout>;progress:number;from:ArchiveFrame[];opacities:number[]}>({layout:clue,progress:1,from:[],opacities:[]});
   const transform=useMemo(()=>new THREE.Object3D(),[]);
   const tunnelIds=useMemo(()=>new Map([...new Set([...frames.map(f=>f.channelId),...clue.anchors.map(a=>a.id)])].map((id,i)=>[id,i])),[frames]);
   const picker=useMemo(()=>createFramePicker(frames),[frames]);
   useEffect(()=>()=>picker.dispose(),[picker]);
-  const [active,setActive]=useState<number|null>(null);
+  const colorPicker=useMemo(()=>createColorFramePicker(colorFrames),[colorFrames]);
   const current=useRef<number|null>(null),leaveAge=useRef(0);
+  const colorTarget=useRef<number|null>(null);
+  const previewUpdate=useRef({index:null as number|null,time:-Infinity});
+  const nextFrameAt=useRef(0);
   const inputRevision=useRef(-1),manual=useRef<number|null>(null);
   const lastCameraZ=useRef(FIFTH_SPACE.cameraZ);
   const expanded=useRef<THREE.Mesh>(null);
   const frontFade=useRef({progress:0,depth:-1,tunnel:-1,channel:''});
-  const [image,setImage]=useState<{texture:THREE.Texture;aspect:number;src:string;archiveId:string}|null>(null);
+  const pendingImages=useRef(new Set<string>());
+  const unavailableImages=useRef(new Set<string>());
   const sourceCache=useRef(new Map<string,{texture:THREE.Texture;aspect:number;src:string}>());
   const liveSpace=useRef(true);
   const geometry=useMemo(()=>{
@@ -156,7 +164,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     frames.forEach(frame=>{dummy.position.copy(frame.position);dummy.quaternion.copy(frame.quaternion);
       dummy.scale.set(frame.width,frame.height,1);dummy.updateMatrix();instanced.current!.setMatrixAt(frame.index,dummy.matrix);});
     instanced.current.instanceMatrix.needsUpdate=true;
-    current.current=null;setActive(null);onActive(null);
+    current.current=null;colorTarget.current=null;onActive(null);
   },[frames,geometry]);
   const prepareImage=useCallback((key:string,preview:FifthPreview)=>{
     const cached=sourceCache.current.get(key);
@@ -189,20 +197,27 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     frame=requestAnimationFrame(upload);
     return()=>cancelAnimationFrame(frame);
   },[colorFrames,prepareImage,transit]);
-  useEffect(()=>{
-    let live=true;setImage(null);
-    if(active===null)return;
-    const entry=frames[active].destination?.entry;
-    if(!entry)return;
-    const show=(preview:FifthPreview)=>{
-      if(!live||!liveSpace.current)return;
-      const value=prepareImage(entry.image,preview);
-      imageMaterial.uniforms.uImage.value=value.texture;setImage({...value,archiveId:entry.id});
-    };
+  const getImage=(entry:Case)=>{
+    const prepared=sourceCache.current.get(entry.image);
+    if(prepared)return prepared;
     const cached=cachedFifthPreview(entry);
-    if(cached)show(cached);else loadFifthPreview(entry).then(show).catch(()=>{});
-    return()=>{live=false;};
-  },[active,frames,prepareImage,imageMaterial]);
+    if(cached)return prepareImage(entry.image,cached);
+    const key=entry.image;
+    if(unavailableImages.current.has(key))return null;
+    if(!pendingImages.current.has(key)){
+      pendingImages.current.add(key);
+      loadFifthPreview(entry).then(resource=>{
+        if(!liveSpace.current)return;
+        prepareImage(key,resource);
+      }).catch(()=>{
+        unavailableImages.current.add(key);
+      }).finally(()=>{
+        pendingImages.current.delete(key);
+        if(liveSpace.current)invalidate();
+      });
+    }
+    return null;
+  };
   useEffect(()=>{
     if(root.current)root.current.dataset.colorAssignment=JSON.stringify({
       assigned:colorFrames.filter(f=>f.destination).length,empty:colorFrames.filter(f=>!f.destination).length,
@@ -216,9 +231,9 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     rotation:new THREE.Quaternion(),points:Array.from({length:4},()=>new THREE.Vector2())}),[]);
   const activate=(index:number|null)=>{
     if(index===current.current){leaveAge.current=0;return;}
-    current.current=index;setActive(index);onActive(index===null?null:frames[index]);leaveAge.current=0;
+    current.current=index;leaveAge.current=0;
   };
-  useEffect(()=>{invalidate();},[active,image,detailOpen,invalidate]);
+  useEffect(()=>{invalidate();},[detailOpen,invalidate]);
   useFrame((_,delta)=>{
     const dt=Math.min(.05,delta);
     const state=input.current;
@@ -291,12 +306,15 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     picker.update(frames);layoutDirty.current=false;
     }
     if(wasMoving.current&&!moving){onSettled();inputRevision.current=-1;}
+    const wasRegrouping=wasMoving.current;
     wasMoving.current=moving;
     if(moving){invalidate();state.manual=null;state.click=false;state.keyboard=false;if(root.current)root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount});return;}
     if(detailOpen){state.click=false;state.keyboard=false;state.manual=null;return;}
-    if(root.current)root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount,groups:clue.anchors.map(a=>({keyword:a.id,count:a.count,active:a.active,frames:a.displayCount})),unresolved:clue.unresolved.length,scale:clueScale,focus});
-    const x=mode==='clue'||!state.inside?0:(state.x/size.width-.5)*.45;
-    const y=mode==='clue'||!state.inside?0:(.5-state.y/size.height)*.3;
+    if(root.current&&(pointerChangedLayout.current!==clue||lastReportedMode.current!==mode||lastReportedFocus.current!==focus||wasRegrouping)){
+      pointerChangedLayout.current=clue;lastReportedMode.current=mode;lastReportedFocus.current=focus;
+      root.current.dataset.clueState=JSON.stringify({mode,transition:layoutMix.current,unique:clue.uniqueCount,groups:clue.anchors.map(a=>({keyword:a.id,count:a.count,active:a.active,frames:a.displayCount})),unresolved:clue.unresolved.length,scale:clueScale,focus});
+    }
+    const x=0,y=0;
     const z=FIFTH_SPACE.cameraZ+state.zoom;
     camera.position.x=THREE.MathUtils.damp(camera.position.x,x,5,dt);
     camera.position.y=THREE.MathUtils.damp(camera.position.y,y,5,dt);
@@ -315,11 +333,34 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       const next=lane[Math.max(0,Math.min(lane.length-1,at+state.manual))];
       manual.current=next.index;activate(next.index);state.manual=null;
     }
-    let closest:number|null=current.current;
-    if(state.inside&&manual.current===null){
-      if(pointerChanged||state.click||zoomMoved){
-        work.ndc.set(state.x/size.width*2-1,1-state.y/size.height*2);
-        work.ray.setFromCamera(work.ndc,camera);
+    let closest: number | null = current.current;
+    if (state.inside && manual.current === null) {
+      if (mode === 'color') {
+        if (pointerChanged || state.click || zoomMoved) {
+          const focal = size.height / (2 * Math.tan(FIFTH_SPACE.fov * Math.PI / 360));
+          colorTarget.current = colorPicker.pick(state.x - size.width / 2, size.height / 2 - state.y,
+            camera.position.z, focal, current.current === null ? undefined : frames[current.current]?.channelId);
+        }
+        const targetFrame = colorTarget.current;
+        const now = performance.now();
+        if (targetFrame !== null && targetFrame !== current.current) {
+          if (now >= nextFrameAt.current || state.click) {
+            const step = state.click ? targetFrame : colorPicker.next(current.current, targetFrame);
+            const entry = frames[step].destination!.entry;
+            if (getImage(entry) || unavailableImages.current.has(entry.image)) {
+              closest = step;
+              nextFrameAt.current = now + 12;
+              invalidate();
+            }
+          } else {
+            invalidate();
+          }
+        } else {
+          closest = targetFrame;
+        }
+      } else if (pointerChanged || state.click || zoomMoved) {
+        work.ndc.set(state.x / size.width * 2 - 1, 1 - state.y / size.height * 2);
+        work.ray.setFromCamera(work.ndc, camera);
         closest=picker.pick(work.ray,current.current,index=>{
           const candidate=frames[index];
           candidate.corners.forEach((corner,i)=>{work.v.copy(corner).project(camera);
@@ -333,9 +374,19 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       leaveAge.current+=dt;if(leaveAge.current>FIFTH_HOVER.leaveGraceSeconds)activate(null);
     }
     const frame=current.current===null?null:frames[current.current];
+    const displayFrame=frame;
+    const image=frame?.destination ? getImage(frame.destination.entry) : null;
+    // Update the WebGL photo in the same frame as the pick. The React caption
+    // can follow independently without clearing the image between selections.
+    const now=performance.now();
+    if(previewUpdate.current.index!==current.current){
+      if(now-previewUpdate.current.time>=48){
+        previewUpdate.current={index:current.current,time:now};
+        onActive(frame);
+      }else invalidate();
+    }
     material.uniforms.uActive.value=current.current??-1;
-    const displayFrame=active===null?null:frames[active];
-    const photoVisible=!!frame&&active===frame.index&&image?.archiveId===frame.destination?.entry.id&&!!expanded.current;
+    const photoVisible=!!frame&&!!image&&!!expanded.current;
     if(expanded.current)expanded.current.visible=photoVisible;
     const fade=frontFade.current;
     if(photoVisible){
@@ -348,14 +399,15 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     material.uniforms.uSelectedTunnel.value=fade.progress>0?fade.tunnel:-1;
     material.uniforms.uSelectedLocalDepth.value=fade.depth;
     material.uniforms.uFrontBlend.value=THREE.MathUtils.smoothstep(fade.progress,0,1);
-    if(displayFrame&&image?.archiveId===displayFrame.destination?.entry.id&&expanded.current){
+    if(displayFrame&&image&&expanded.current){
+      imageMaterial.uniforms.uImage.value=image.texture;
       imageMaterial.uniforms.uCover.value.set(...coverUV(image.aspect,displayFrame.width/displayFrame.height));
       expanded.current.position.copy(displayFrame.position);
       expanded.current.quaternion.copy(displayFrame.quaternion);
       expanded.current.scale.set(displayFrame.width,displayFrame.height,1);
     }
     if(state.click){state.click=false;
-      if(mode==='clue'&&frame?.destination&&(state.inside||state.keyboard))onInspect(frame.destination);
+      if(frame?.destination&&(state.inside||state.keyboard))onInspect(frame.destination);
       state.keyboard=false;
     }
     if(root.current){root.current.dataset.fifthState=JSON.stringify({count:mode==='clue'?clue.visibleCount:colorFrames.length,branches:mode==='clue'?clue.anchors.filter(a=>a.active).length:8,interactive:true,active:frame?.index??null,
@@ -368,7 +420,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       coverUV:imageMaterial.uniforms.uCover.value.toArray(),foregroundBlend:material.uniforms.uFrontBlend.value,
       selectedTunnel:fade.channel,selectedLocalDepth:fade.depth,frontOpacity:FIFTH_HOVER.frontOpacity,
       pickingPlanes:picker.planes.length,pickingArchiveId:frame?.destination?.entry.id??null,
-      fadedFrames:fade.progress>0?frames.filter(f=>isForegroundFrame(f,fade.channel,fade.depth)).length:0,
+      fadedFrames:fade.progress>0?Math.max(0,fade.depth):0,
       cardPosition:expanded.current?.position.toArray()??null,slotPosition:displayFrame?.position.toArray()??null,
       slotSize:displayFrame?[displayFrame.width,displayFrame.height]:null,
       destination:frame?.destination?.progress??null});
@@ -563,12 +615,12 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       <button type="button" className="fifth-preview-reset" onClick={()=>setPreviewScale(1)}>恢复 100%</button>
     </aside>}
     <div role="group" className="fifth-space-preview"
-      onClick={()=>{if(mode==='clue'&&preview)inspect(preview.destination);}}
+      onClick={()=>{if(preview)inspect(preview.destination);}}
       style={{'--fifth-preview-scale':previewScale} as CSSProperties}
       data-archive-id={preview?.destination.entry.id??''}
       aria-label={preview?'档案预览：'+preview.destination.entry.title:'HOVER TO PREVIEW'}>
       {preview?<>
-        <img src={preview.resource.src} alt={preview.destination.entry.title} decoding="sync"
+        <img src={preview.resource.src} alt={preview.destination.entry.title} decoding="async"
           width={preview.resource.image.naturalWidth} height={preview.resource.image.naturalHeight}/>
         <span className="fifth-preview-caption"><span>{preview.destination.entry.id}</span>{preview.destination.entry.title}</span>
       </>:<span className="fifth-preview-empty">HOVER TO PREVIEW</span>}

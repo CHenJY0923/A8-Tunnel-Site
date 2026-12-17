@@ -42,8 +42,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "《夜林》（Night Grove）",
-      "author": "阿伦·维森菲尔德（Aron Wiesenfeld）",
+      "title": "《夜林》",
+      "author": "阿伦·维森菲尔德",
       "source": "阿伦·维森菲尔德（Aron Wiesenfeld）",
       "year": "2016",
       "medium": "板上油画",
@@ -63,7 +63,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-01.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《夜林》（Night Grove）"
     },
     {
       "id": "E1-02",
@@ -74,8 +75,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "兔子洞壁画（Rabbit Hole）",
-      "author": "塞思（Seth，Julien Malland）",
+      "title": "Rabbit Hole",
+      "author": "塞思",
       "source": "塞思（Seth，Julien Malland）",
       "year": "2022",
       "medium": "错视画",
@@ -95,7 +96,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-02.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "兔子洞壁画（Rabbit Hole）"
     },
     {
       "id": "E1-03",
@@ -106,8 +108,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "9¾站台",
-      "author": "j. K. Rowling",
+      "title": "《哈利·波特与魔法石》",
+      "author": "J. K. 罗琳",
       "source": "j. K. Rowling",
       "year": "1997",
       "medium": "影视画面",
@@ -127,7 +129,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-03.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "9¾站台"
     },
     {
       "id": "E1-04",
@@ -138,7 +141,7 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "兔子洞",
+      "title": "《爱丽丝漫游奇境》",
       "author": "刘易斯·卡罗尔",
       "source": "刘易斯·卡罗尔",
       "year": "1865",
@@ -158,7 +161,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-04.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "兔子洞"
     },
     {
       "id": "E1-05",
@@ -169,7 +173,7 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "神隐隧道",
+      "title": "《千与千寻》",
       "author": "宫崎骏",
       "source": "宫崎骏",
       "year": "2001",
@@ -189,7 +193,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-05.png"
       ],
-      "reference": ""
+      "reference": "https://www.ghibli.jp/works/chihiro/",
+      "formerTitle": "神隐隧道"
     },
     {
       "id": "E1-06",
@@ -200,7 +205,7 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "传送管道",
+      "title": "《超级马力欧兄弟》",
       "author": "任天堂",
       "source": "任天堂",
       "year": "1985",
@@ -220,7 +225,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-06.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "传送管道"
     },
     {
       "id": "E1-07",
@@ -232,7 +238,7 @@
       "subcategory": "入口案例",
       "scale": "E1",
       "title": "The Wedding Party",
-      "author": "阿伦·维森菲尔德（Aron Wiesenfeld）",
+      "author": "阿伦·维森菲尔德",
       "source": "阿伦·维森菲尔德（Aron Wiesenfeld）",
       "year": "2011",
       "medium": "板上油画",
@@ -262,8 +268,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "县界长长的隧道",
-      "author": "《雪国》，川端康成",
+      "title": "《雪国》",
+      "author": "川端康成",
       "source": "《雪国》，川端康成",
       "year": "1935–1947",
       "medium": "文学/叙事",
@@ -282,7 +288,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-08.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "县界长长的隧道"
     },
     {
       "id": "E1-09",
@@ -293,8 +300,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "纳尼亚衣橱后通道",
-      "author": "《狮子、女巫和魔衣柜》，C.S. 刘易斯",
+      "title": "《狮子、女巫和魔衣柜》",
+      "author": "C. S. 刘易斯",
       "source": "《狮子、女巫和魔衣柜》，C.S. 刘易斯",
       "year": "1950",
       "medium": "文学/叙事",
@@ -313,7 +320,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-09.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "纳尼亚衣橱后通道"
     },
     {
       "id": "E1-10",
@@ -324,8 +332,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "桃花源“山有小口”",
-      "author": "《桃花源记》，陶渊明",
+      "title": "《桃花源记》",
+      "author": "陶渊明",
       "source": "《桃花源记》，陶渊明",
       "year": "东晋（421年前后）",
       "medium": "文学/叙事",
@@ -345,7 +353,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-10.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "桃花源“山有小口”"
     },
     {
       "id": "E1-11",
@@ -356,8 +365,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "洛下洞穴 / 痴龙珠",
-      "author": "《幽明录》，刘义庆",
+      "title": "《幽明录》",
+      "author": "刘义庆",
       "source": "《幽明录》，刘义庆",
       "year": "南朝宋（5世纪）",
       "medium": "文学/叙事",
@@ -377,7 +386,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-11.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "洛下洞穴 / 痴龙珠"
     },
     {
       "id": "E1-12",
@@ -388,8 +398,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "游仙窟",
-      "author": "《游仙窟》，张鷟",
+      "title": "《游仙窟》",
+      "author": "张鷟",
       "source": "《游仙窟》，张鷟",
       "year": "唐高宗时期（681–684）",
       "medium": "文学/叙事",
@@ -409,7 +419,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-12.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "游仙窟"
     },
     {
       "id": "E1-13",
@@ -420,8 +431,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "《一千零一夜》山中铁门洞窟",
-      "author": "一千零一夜》，阿拉伯-印度-波斯汇编",
+      "title": "《一千零一夜》",
+      "author": "",
       "source": "一千零一夜》，阿拉伯-印度-波斯汇编",
       "year": "8–14世纪定型",
       "medium": "文学/叙事",
@@ -441,7 +452,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-13.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《一千零一夜》山中铁门洞窟"
     },
     {
       "id": "E1-14",
@@ -452,8 +464,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "波斯英雄地下铜城",
-      "author": "《伊斯坎达尔王书》/ 尼扎米《五卷诗》",
+      "title": "《伊斯坎达尔王书》",
+      "author": "尼扎米",
       "source": "《伊斯坎达尔王书》/ 尼扎米《五卷诗》",
       "year": "12世纪",
       "medium": "文学/叙事",
@@ -472,7 +484,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-14.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "波斯英雄地下铜城"
     },
     {
       "id": "E1-15",
@@ -483,7 +496,7 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "《聊斋志异》狐穴 / 鬼窟",
+      "title": "《聊斋志异》",
       "author": "蒲松龄",
       "source": "蒲松龄",
       "year": "清康熙（1766刊）",
@@ -504,7 +517,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-15.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《聊斋志异》狐穴 / 鬼窟"
     },
     {
       "id": "E1-16",
@@ -515,8 +529,8 @@
       "categoryLabel": "入口",
       "subcategory": "入口案例",
       "scale": "E1",
-      "title": "任意门",
-      "author": "新位置—任意地点",
+      "title": "《哆啦A梦》",
+      "author": "藤子·F·不二雄",
       "source": "新位置—任意地点",
       "year": "\t1973年",
       "medium": "文学/叙事",
@@ -536,7 +550,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E1-16.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "任意门"
     },
     {
       "id": "MM1-01",
@@ -733,8 +748,8 @@
       "categoryLabel": "隧道-毫米",
       "subcategory": "工程与技术",
       "scale": "MM",
-      "title": "《圣费尔南多铁路隧道开凿史》",
-      "author": "卡尔顿·沃特金斯 (Carleton Watkins)",
+      "title": "San Fernando Tunnel, S.P.R.R.",
+      "author": "卡尔顿·沃特金斯",
       "source": "卡尔顿·沃特金斯 (Carleton Watkins)",
       "year": "1876年",
       "medium": "早期蛋白银盐摄影",
@@ -754,7 +769,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/MM2-01.png"
       ],
-      "reference": ""
+      "reference": "https://artsandculture.google.com/asset/san-fernando-tunnel-s-p-r-r-carleton-watkins/RQEXc-VHEDUVjw",
+      "formerTitle": "《圣费尔南多铁路隧道开凿史》"
     },
     {
       "id": "MM2-02",
@@ -985,7 +1001,7 @@
       "subcategory": "工程与技术",
       "scale": "MM",
       "title": "新奥法（NATM）",
-      "author": "Ladislaus von Rabcewicz 等",
+      "author": "Ladislaus von Rabcewicz",
       "source": "Ladislaus von Rabcewicz 等",
       "year": "20世纪中期",
       "medium": "工程技术史",
@@ -1490,7 +1506,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "《太阳隧道》",
-      "author": "南希·霍尔特 (Nancy Holt)",
+      "author": "南希·霍尔特",
       "source": "南希·霍尔特 (Nancy Holt)",
       "year": "1976年",
       "medium": "混凝土巨型地景装置",
@@ -1520,8 +1536,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "《扭曲椭圆隧道》",
-      "author": "理查德·塞拉 (Richard Serra)",
+      "title": "Torqued Ellipses",
+      "author": "理查德·塞拉",
       "source": "理查德·塞拉 (Richard Serra)",
       "year": "1996年",
       "medium": "耐候钢巨型场地装置",
@@ -1540,7 +1556,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-02.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《扭曲椭圆隧道》"
     },
     {
       "id": "M1-03",
@@ -1551,8 +1568,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "《描绘圆锥的直线》",
-      "author": "安东尼·麦考尔 (Anthony McCall)",
+      "title": "Line Describing a Cone",
+      "author": "安东尼·麦考尔",
       "source": "安东尼·麦考尔 (Anthony McCall)",
       "year": "1973年",
       "medium": "结构电影与烟雾实体光隧道",
@@ -1571,7 +1588,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-03.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《描绘圆锥的直线》"
     },
     {
       "id": "M1-04",
@@ -1582,8 +1600,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "《狭长走廊与视频监控》",
-      "author": "布鲁斯·瑙曼 (Bruce Nauman)",
+      "title": "Corridor Installation (Nick Wilder Installation)",
+      "author": "布鲁斯·瑙曼",
       "source": "布鲁斯·瑙曼 (Bruce Nauman)",
       "year": "1970年",
       "medium": "狭长走廊与视频监控装置",
@@ -1603,7 +1621,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-04.png"
       ],
-      "reference": ""
+      "reference": "https://schaulager.org/en/exhibitions/previous/bruce-nauman",
+      "formerTitle": "《狭长走廊与视频监控》"
     },
     {
       "id": "M1-05",
@@ -1614,8 +1633,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "《试验场：不锈钢滑梯隧道》",
-      "author": "卡斯滕·霍勒 (Carsten Höller)",
+      "title": "Test Site",
+      "author": "卡斯滕·霍勒",
       "source": "卡斯滕·霍勒 (Carsten Höller)",
       "year": "2006年",
       "medium": "巨型管状滑梯装置",
@@ -1634,7 +1653,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-05.png"
       ],
-      "reference": ""
+      "reference": "https://www.abc.net.au/news/2006-12-03/carsten-hollers-test-site/2145460",
+      "formerTitle": "《试验场：不锈钢滑梯隧道》"
     },
     {
       "id": "M1-06",
@@ -1645,8 +1665,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "《罗丹坑：阿尔法天体隧道》",
-      "author": "詹姆斯·特瑞尔 (James Turrell)",
+      "title": "Roden Crater",
+      "author": "詹姆斯·特瑞尔",
       "source": "詹姆斯·特瑞尔 (James Turrell)",
       "year": "1977年",
       "medium": "死火山内部裸眼天体观测建筑隧道",
@@ -1666,7 +1686,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-06.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《罗丹坑：阿尔法天体隧道》"
     },
     {
       "id": "M1-07",
@@ -1677,8 +1698,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "你的盲人乘客（Your blind passenger）",
-      "author": "奥拉维尔·埃利亚松（Olafur Eliasson）",
+      "title": "Your blind passenger",
+      "author": "奥拉维尔·埃利亚松",
       "source": "奥拉维尔·埃利亚松（Olafur Eliasson）",
       "year": "2010",
       "medium": "装置艺术",
@@ -1697,7 +1718,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-07.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "你的盲人乘客（Your blind passenger）"
     },
     {
       "id": "M1-08",
@@ -1708,8 +1730,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "单向色彩隧道（One-way colour tunnel）",
-      "author": "奥拉维尔·埃利亚松（Olafur Eliasson）",
+      "title": "One-way colour tunnel",
+      "author": "奥拉维尔·埃利亚松",
       "source": "奥拉维尔·埃利亚松（Olafur Eliasson）",
       "year": "2007",
       "medium": "装置艺术",
@@ -1728,7 +1750,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-08.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "单向色彩隧道（One-way colour tunnel）"
     },
     {
       "id": "M1-09",
@@ -1739,8 +1762,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "新桥洞穴（La Caverne du Pont Neuf）",
-      "author": "JR（法国街头艺术家）",
+      "title": "La Caverne du Pont Neuf",
+      "author": "JR",
       "source": "JR（法国街头艺术家）",
       "year": "2026",
       "medium": "公共艺术",
@@ -1760,7 +1783,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-09.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "新桥洞穴（La Caverne du Pont Neuf）"
     },
     {
       "id": "M1-10",
@@ -1771,8 +1795,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "穿行（Passage）",
-      "author": "安东尼·葛姆雷（Antony Gormley）",
+      "title": "Passage",
+      "author": "安东尼·葛姆雷",
       "source": "安东尼·葛姆雷（Antony Gormley）",
       "year": "2016",
       "medium": "装置",
@@ -1792,7 +1816,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-10.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "穿行（Passage）"
     },
     {
       "id": "M1-11",
@@ -1804,7 +1829,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "光隧道系列（Light Tunnel）",
-      "author": "詹姆斯·特瑞尔（James Turrell）",
+      "author": "詹姆斯·特瑞尔",
       "source": "詹姆斯·特瑞尔（James Turrell）",
       "year": "当代",
       "medium": "装置",
@@ -1834,8 +1859,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "滑梯（The Slide）",
-      "author": "卡斯滕·霍勒（Carsten Höller）",
+      "title": "The Slide",
+      "author": "卡斯滕·霍勒",
       "source": "卡斯滕·霍勒（Carsten Höller）",
       "year": "2016",
       "medium": "互动装置",
@@ -1854,7 +1879,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-12.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "滑梯（The Slide）"
     },
     {
       "id": "M1-13",
@@ -1865,8 +1891,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "穿越重重纸屏（Breaking through many paper screens）",
-      "author": "村上三郎（Saburo Murakami）",
+      "title": "Breaking through many paper screens",
+      "author": "村上三郎",
       "source": "村上三郎（Saburo Murakami）",
       "year": "1956",
       "medium": "行为艺术,具体派,突破,日本",
@@ -1886,7 +1912,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-13.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "穿越重重纸屏（Breaking through many paper screens）"
     },
     {
       "id": "M1-14",
@@ -1897,8 +1924,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "孤山秘密隧道",
-      "author": "《霍比特人》，托尔金",
+      "title": "《霍比特人》",
+      "author": "J. R. R. 托尔金",
       "source": "《霍比特人》，托尔金",
       "year": "1937",
       "medium": "文学/叙事",
@@ -1918,7 +1945,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-14.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "孤山秘密隧道"
     },
     {
       "id": "M1-15",
@@ -1930,7 +1958,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "高速隧道视觉催眠",
-      "author": "驾驶安全研究 / 短视频平台",
+      "author": "",
       "source": "驾驶安全研究 / 短视频平台",
       "year": "当代",
       "medium": "网络/数字文化",
@@ -1961,7 +1989,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "MRI 隧道幽闭恐惧",
-      "author": "医学影像研究",
+      "author": "",
       "source": "医学影像研究",
       "year": "现代",
       "medium": "",
@@ -2333,7 +2361,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "巴塞罗那攀岩隧道",
-      "author": "Manolo Sánchez及当地攀岩者社群",
+      "author": "Manolo Sánchez",
       "source": "Manolo Sánchez及当地攀岩者社群",
       "year": "1990年代初开始形成；2004年被正式认可为公共城市攀岩场地",
       "medium": "城市公共空间改造 / 攀岩场地 / 基础设施再利用",
@@ -2428,7 +2456,7 @@
       "subcategory": "身体与行动",
       "scale": "M",
       "title": "GPS 隧道失效",
-      "author": "导航技术资料",
+      "author": "",
       "source": "导航技术资料",
       "year": "2000年代–今",
       "medium": "网络/数字文化",
@@ -2458,8 +2486,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "身体与行动",
       "scale": "M",
-      "title": "Full Circle 地铁站圆形断面装置",
-      "author": "Knut Henrik Henriksen / Art on the Underground",
+      "title": "Full Circle",
+      "author": "Knut Henrik Henriksen",
       "source": "Knut Henrik Henriksen / Art on the Underground",
       "year": "2009—2011年",
       "medium": "公共艺术与身体感知",
@@ -2478,7 +2506,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M1-32.jpg"
       ],
-      "reference": ""
+      "reference": "https://artinpublic.art/works/26/full-circle",
+      "formerTitle": "Full Circle 地铁站圆形断面装置"
     },
     {
       "id": "M2-01",
@@ -2489,8 +2518,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "深层连接（Deep Connections）",
-      "author": "肯·卡拉戈齐安（Ken Karagozian）",
+      "title": "Deep Connections",
+      "author": "肯·卡拉戈齐安",
       "source": "肯·卡拉戈齐安（Ken Karagozian）",
       "year": "1980s-2010s",
       "medium": "纪实摄影",
@@ -2510,7 +2539,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-01.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "深层连接（Deep Connections）"
     },
     {
       "id": "M2-02",
@@ -2522,7 +2552,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "冀中地道战系列",
-      "author": "石少华（中国摄影家）",
+      "author": "石少华",
       "source": "石少华（中国摄影家）",
       "year": "1940s",
       "medium": "纪实摄影",
@@ -2553,8 +2583,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "防空洞",
-      "author": "老舍《四世同堂》",
+      "title": "《四世同堂》",
+      "author": "老舍",
       "source": "老舍《四世同堂》",
       "year": "1944–1950",
       "medium": "文学/叙事",
@@ -2573,7 +2603,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-03.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "防空洞"
     },
     {
       "id": "M2-04",
@@ -2744,8 +2775,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "下水道逃亡地道",
-      "author": "《地下人》（The Man Who Lived Underground），理查德·赖特",
+      "title": "《地下人》",
+      "author": "理查德·赖特",
       "source": "《地下人》（The Man Who Lived Underground），理查德·赖特",
       "year": "1944",
       "medium": "文学/叙事",
@@ -2765,7 +2796,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-09.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "下水道逃亡地道"
     },
     {
       "id": "M2-10",
@@ -2776,8 +2808,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "地下二次元 / 下水道少年",
-      "author": "绵矢莉莎《Install》、金原瞳等“地狱门”式都市写作",
+      "title": "《Install》",
+      "author": "绵矢莉莎",
       "source": "绵矢莉莎《Install》、金原瞳等“地狱门”式都市写作",
       "year": "2000年代",
       "medium": "文学/叙事",
@@ -2797,7 +2829,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-10.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "地下二次元 / 下水道少年"
     },
     {
       "id": "M2-11",
@@ -2808,8 +2841,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "挖凿 / 查科战俘地道",
-      "author": "《挖掘》（La excavación），奥古斯托·罗亚·巴斯托斯",
+      "title": "《挖掘》",
+      "author": "奥古斯托·罗亚·巴斯托斯",
       "source": "《挖掘》（La excavación），奥古斯托·罗亚·巴斯托斯",
       "year": "1953",
       "medium": "文学/叙事",
@@ -2829,7 +2862,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-11.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "挖凿 / 查科战俘地道"
     },
     {
       "id": "M2-12",
@@ -2841,7 +2875,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "越战“Tunnel Rats”",
-      "author": "军事历史资料",
+      "author": "",
       "source": "军事历史资料",
       "year": "1960年代–1970年代",
       "medium": "社会/政治",
@@ -2873,7 +2907,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "压缩空气隧道病",
-      "author": "职业医学研究",
+      "author": "",
       "source": "职业医学研究",
       "year": "19世纪末–20世纪",
       "medium": "工程/基础设施；身体/医学",
@@ -3287,8 +3321,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "巴黎下水道",
-      "author": "雨果\n《悲惨世界》",
+      "title": "《悲惨世界》",
+      "author": "维克多·雨果",
       "source": "雨果\n《悲惨世界》",
       "year": "",
       "medium": "文学 / 城市文化 / 社会批判",
@@ -3308,7 +3342,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-26.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "巴黎下水道"
     },
     {
       "id": "M2-27",
@@ -3319,8 +3354,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "劳动与生存",
       "scale": "M",
-      "title": "矿井诗",
-      "author": "《煤矿工人》，左翼新诗（蒲风等）",
+      "title": "《煤矿工人》",
+      "author": "",
       "source": "《煤矿工人》，左翼新诗（蒲风等）",
       "year": "1930年代",
       "medium": "文学/叙事",
@@ -3340,7 +3375,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M2-27.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "矿井诗"
     },
     {
       "id": "M2-28",
@@ -3352,7 +3388,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "白教堂“脂肪山”",
-      "author": "伦敦博物馆 / 泰晤士水务",
+      "author": "",
       "source": "伦敦博物馆 / 泰晤士水务",
       "year": "2017",
       "medium": "工程/基础设施",
@@ -3384,7 +3420,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "Cu Chi Tunnels（古芝地道）",
-      "author": "越南古芝地区当地居民及越南抗法、抗美战争时期的抵抗力量共同修建。",
+      "author": "古芝地区居民",
       "source": "越南古芝地区当地居民及越南抗法、抗美战争时期的抵抗力量共同修建。",
       "year": "1945—1975",
       "medium": "地下建筑",
@@ -3416,7 +3452,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "Burro Schmidt Tunnel（驴子施密特隧道）",
-      "author": "位于美国加利福尼亚州东部山脉",
+      "author": "",
       "source": "位于美国加利福尼亚州东部山脉",
       "year": "1906——1938，由施密特一人独自完成。",
       "medium": "个人工程",
@@ -3447,7 +3483,7 @@
       "subcategory": "劳动与生存",
       "scale": "M",
       "title": "Freedom Tunnel",
-      "author": "Atlas Obscura / 城市探险资料",
+      "author": "",
       "source": "Atlas Obscura / 城市探险资料",
       "year": "1980年代–今",
       "medium": "网络/数字文化；工程/基础设施；艺术/文化空间",
@@ -3636,8 +3672,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "记忆与情感",
       "scale": "M",
-      "title": "Priceless 地铁通道人文地图",
-      "author": "motiroti / Art on the Underground",
+      "title": "Priceless",
+      "author": "motiroti",
       "source": "motiroti / Art on the Underground",
       "year": "2005",
       "medium": "公共艺术",
@@ -3657,7 +3693,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M3-04.jpeg"
       ],
-      "reference": ""
+      "reference": "https://art.tfl.gov.uk/projects/priceless/",
+      "formerTitle": "Priceless 地铁通道人文地图"
     },
     {
       "id": "M3-05",
@@ -3763,7 +3800,7 @@
       "subcategory": "记忆与情感",
       "scale": "M",
       "title": "利克街涂鸦隧道",
-      "author": "利克街官方",
+      "author": "",
       "source": "利克街官方",
       "year": "2008–今",
       "medium": "艺术/文化空间；建筑/公共空间",
@@ -3794,7 +3831,7 @@
       "subcategory": "记忆与情感",
       "scale": "M",
       "title": "Bourbon Tunnel 多重身份",
-      "author": "那不勒斯旅游资料",
+      "author": "",
       "source": "那不勒斯旅游资料",
       "year": "1853–今",
       "medium": "社会文化",
@@ -3824,8 +3861,8 @@
       "categoryLabel": "隧道-米",
       "subcategory": "记忆与情感",
       "scale": "M",
-      "title": "亨利摩尔地铁防空洞透视图",
-      "author": "Henry Moore / Henry Moore Foundation",
+      "title": "Tube Shelter Perspective: The Liverpool Street Extension",
+      "author": "亨利·摩尔",
       "source": "Henry Moore / Henry Moore Foundation",
       "year": "1941年",
       "medium": "战时绘画与集体记忆",
@@ -3845,7 +3882,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/M3-10.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "亨利摩尔地铁防空洞透视图"
     },
     {
       "id": "KM1-01",
@@ -4199,8 +4237,8 @@
       "categoryLabel": "隧道-千米",
       "subcategory": "城市网络",
       "scale": "KM",
-      "title": "纽约地下（New York Underground）",
-      "author": "维利·斯皮勒（Willy Spiller）",
+      "title": "New York Underground",
+      "author": "维利·斯皮勒",
       "source": "维利·斯皮勒（Willy Spiller）",
       "year": "1977-1984",
       "medium": "街头摄影",
@@ -4220,7 +4258,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/KM2-02.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "纽约地下（New York Underground）"
     },
     {
       "id": "KM2-03",
@@ -4231,8 +4270,8 @@
       "categoryLabel": "隧道-千米",
       "subcategory": "城市网络",
       "scale": "KM",
-      "title": "地铁列车（The Tube Train）",
-      "author": "西里尔·鲍尔（Cyril Power）",
+      "title": "The Tube Train",
+      "author": "西里尔·鲍尔",
       "source": "西里尔·鲍尔（Cyril Power）",
       "year": "约1930s",
       "medium": "亚麻油毡版画",
@@ -4251,7 +4290,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/KM2-03.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "地铁列车（The Tube Train）"
     },
     {
       "id": "KM2-04",
@@ -4294,8 +4334,8 @@
       "categoryLabel": "隧道-千米",
       "subcategory": "城市网络",
       "scale": "KM",
-      "title": "纽约东河下方的铁路隧道",
-      "author": "《隧道尽头的光明》（This Side of Brightness），科伦·麦凯恩",
+      "title": "This Side of Brightness",
+      "author": "科伦·麦凯恩",
       "source": "《隧道尽头的光明》（This Side of Brightness），科伦·麦凯恩",
       "year": "1998",
       "medium": "文学/叙事",
@@ -4315,7 +4355,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/KM2-05.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "纽约东河下方的铁路隧道"
     },
     {
       "id": "KM2-06",
@@ -4327,7 +4368,7 @@
       "subcategory": "城市网络",
       "scale": "KM",
       "title": "SMART 双重隧道",
-      "author": "SMART 隧道官方",
+      "author": "",
       "source": "SMART 隧道官方",
       "year": "2007–今",
       "medium": "工程/基础设施",
@@ -4706,8 +4747,8 @@
       "categoryLabel": "隧道-千米",
       "subcategory": "城市网络",
       "scale": "KM",
-      "title": "Labyrinth：肯宁顿站",
-      "author": "Mark Wallinger / Art on the Underground",
+      "title": "Labyrinth",
+      "author": "马克·沃林格",
       "source": "Mark Wallinger / Art on the Underground",
       "year": "2013",
       "medium": "公共艺术/地铁网络",
@@ -4727,7 +4768,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/KM2-18.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "Labyrinth：肯宁顿站"
     },
     {
       "id": "KM2-19",
@@ -4899,7 +4941,7 @@
       "subcategory": "边界与交流",
       "scale": "KM",
       "title": "西墙隧道考古争议",
-      "author": "耶路撒冷考古研究资料",
+      "author": "",
       "source": "耶路撒冷考古研究资料",
       "year": "1967–今",
       "medium": "社会/政治",
@@ -4995,7 +5037,7 @@
       "subcategory": "边界与交流",
       "scale": "KM",
       "title": "英法海底隧道贯通：两国矿工交换国旗",
-      "author": "Graham Fagg、Philippe Cozette / Getlink",
+      "author": "Graham Fagg、Philippe Cozette",
       "source": "Graham Fagg、Philippe Cozette / Getlink",
       "year": "1990",
       "medium": "工程史/跨文化交流",
@@ -5089,8 +5131,8 @@
       "categoryLabel": "隧道-千米",
       "subcategory": "边界与交流",
       "scale": "KM",
-      "title": "舞剧《天路》：隧道边的汉藏相遇",
-      "author": "国家大剧院 / 王舸",
+      "title": "《天路》",
+      "author": "王舸",
       "source": "国家大剧院 / 王舸",
       "year": "2018",
       "medium": "舞台艺术/民族交流",
@@ -5110,7 +5152,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/KM3-11.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "舞剧《天路》：隧道边的汉藏相遇"
     },
     {
       "id": "KM3-12",
@@ -5153,8 +5196,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "Star Gate光之通道",
-      "author": "斯坦利·库布里克（Stanley Kubrick）",
+      "title": "《2001太空漫游》",
+      "author": "斯坦利·库布里克",
       "source": "斯坦利·库布里克（Stanley Kubrick）",
       "year": "1968",
       "medium": "电影画面",
@@ -5174,7 +5217,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-01.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "Star Gate光之通道"
     },
     {
       "id": "LY1-02",
@@ -5185,8 +5229,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "月腹隧道",
-      "author": "《月球上的第一批人》，H.G. 威尔斯",
+      "title": "《月球上的第一批人》",
+      "author": "H. G. 威尔斯",
       "source": "《月球上的第一批人》，H.G. 威尔斯",
       "year": "1901",
       "medium": "文学/叙事",
@@ -5205,7 +5249,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-02.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "月腹隧道"
     },
     {
       "id": "LY1-03",
@@ -5216,8 +5261,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "时空隧道",
-      "author": "《时间隧道》Murray Leinster",
+      "title": "《时间隧道》",
+      "author": "默里·伦斯特",
       "source": "《时间隧道》Murray Leinster",
       "year": "1964",
       "medium": "文学/叙事",
@@ -5237,7 +5282,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-03.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "时空隧道"
     },
     {
       "id": "LY1-04",
@@ -5248,8 +5294,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "虫洞隧道",
-      "author": "《接触》，卡尔·萨根",
+      "title": "《接触》",
+      "author": "卡尔·萨根",
       "source": "《接触》，卡尔·萨根",
       "year": "1985",
       "medium": "文学/叙事",
@@ -5269,7 +5315,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-04.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "虫洞隧道"
     },
     {
       "id": "LY1-05",
@@ -5280,8 +5327,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "量子隧道",
-      "author": "《三体Ⅱ：黑暗森林》，刘慈欣",
+      "title": "《三体Ⅱ：黑暗森林》",
+      "author": "刘慈欣",
       "source": "《三体Ⅱ：黑暗森林》，刘慈欣",
       "year": "2008",
       "medium": "文学/叙事",
@@ -5301,7 +5348,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-05.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "量子隧道"
     },
     {
       "id": "LY1-06",
@@ -5312,8 +5360,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "时间悖论隧道",
-      "author": "《回到未来》｜Zemeckis 编剧传统",
+      "title": "《回到未来》",
+      "author": "罗伯特·泽米吉斯、鲍勃·盖尔",
       "source": "《回到未来》｜Zemeckis 编剧传统",
       "year": "1985",
       "medium": "文学/叙事；影视",
@@ -5333,7 +5381,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-06.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "时间悖论隧道"
     },
     {
       "id": "LY1-07",
@@ -5344,8 +5393,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "梦中时间螺旋",
-      "author": "《盗梦空间》｜克里斯托弗·诺兰",
+      "title": "《盗梦空间》",
+      "author": "克里斯托弗·诺兰",
       "source": "《盗梦空间》｜克里斯托弗·诺兰",
       "year": "2010",
       "medium": "文学/叙事；影视",
@@ -5365,7 +5414,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-07.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "梦中时间螺旋"
     },
     {
       "id": "LY1-08",
@@ -5377,7 +5427,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "虫洞",
-      "author": "相对论科普 / 科幻文化",
+      "author": "",
       "source": "相对论科普 / 科幻文化",
       "year": "20世纪–今",
       "medium": "科学/数学",
@@ -5502,7 +5552,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "封闭类时曲线",
-      "author": "广义相对论概念",
+      "author": "",
       "source": "广义相对论概念",
       "year": "20世纪–今",
       "medium": "理论物理/时间概念",
@@ -5564,7 +5614,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "白洞",
-      "author": "广义相对论理论对象",
+      "author": "",
       "source": "广义相对论理论对象",
       "year": "20世纪中期–今",
       "medium": "理论物理/宇宙概念",
@@ -5625,8 +5675,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "TARDIS时空通道",
-      "author": "BBC《神秘博士》",
+      "title": "《神秘博士》",
+      "author": "",
       "source": "BBC《神秘博士》",
       "year": "1963–今",
       "medium": "科幻影视/时间旅行",
@@ -5645,7 +5695,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-16.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "TARDIS时空通道"
     },
     {
       "id": "LY1-17",
@@ -5657,7 +5708,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "《时间机器》",
-      "author": "H. G. Wells",
+      "author": "H. G. 威尔斯",
       "source": "H. G. Wells",
       "year": "1895",
       "medium": "科幻文学/时间旅行",
@@ -5687,8 +5738,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "《平面国》维度穿越",
-      "author": "Edwin A. Abbott",
+      "title": "《平面国》",
+      "author": "埃德温·A. 艾勃特",
       "source": "Edwin A. Abbott",
       "year": "1884",
       "medium": "文学/数学想象",
@@ -5708,7 +5759,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-18.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《平面国》维度穿越"
     },
     {
       "id": "LY1-19",
@@ -5752,7 +5804,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "莫比乌斯带",
-      "author": "数学概念",
+      "author": "",
       "source": "数学概念",
       "year": "1858–今",
       "medium": "科学/数学",
@@ -5783,7 +5835,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "克莱因瓶",
-      "author": "拓扑学",
+      "author": "",
       "source": "拓扑学",
       "year": "1882–今",
       "medium": "科学/数学",
@@ -5814,7 +5866,7 @@
       "subcategory": "宇宙与时空",
       "scale": "LY",
       "title": "非欧几何",
-      "author": "数学 / 建筑想象",
+      "author": "",
       "source": "数学 / 建筑想象",
       "year": "19世纪–今",
       "medium": "科学/数学；建筑/空间",
@@ -5844,8 +5896,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "宇宙与时空",
       "scale": "LY",
-      "title": "星际穿越虫洞穿行影像",
-      "author": "Christopher Nolan / DNEG / Kip Thorne",
+      "title": "《星际穿越》",
+      "author": "克里斯托弗·诺兰",
       "source": "Christopher Nolan / DNEG / Kip Thorne",
       "year": "2014年",
       "medium": "科幻电影与时空可视化",
@@ -5865,7 +5917,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY1-23.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "星际穿越虫洞穿行影像"
     },
     {
       "id": "LY2-01",
@@ -5876,8 +5929,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "心理与认知",
       "scale": "LY",
-      "title": "“我的隧道”",
-      "author": "《隧道》（El túnel），埃内斯托·萨瓦托",
+      "title": "《隧道》",
+      "author": "埃内斯托·萨瓦托",
       "source": "《隧道》（El túnel），埃内斯托·萨瓦托",
       "year": "1948",
       "medium": "文学/叙事",
@@ -5896,7 +5949,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY2-01.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "“我的隧道”"
     },
     {
       "id": "LY2-02",
@@ -5907,8 +5961,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "心理与认知",
       "scale": "LY",
-      "title": "无尽火车隧道",
-      "author": "《隧道》，弗里德里希·迪伦马特",
+      "title": "《隧道》",
+      "author": "弗里德里希·迪伦马特",
       "source": "《隧道》，弗里德里希·迪伦马特",
       "year": "1950",
       "medium": "文学/叙事",
@@ -5927,7 +5981,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY2-02.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "无尽火车隧道"
     },
     {
       "id": "LY2-03",
@@ -5938,8 +5993,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "心理与认知",
       "scale": "LY",
-      "title": "米诺斯迷宫",
-      "author": "《变形记》等希腊神话，奥维德/古典传统",
+      "title": "《变形记》",
+      "author": "奥维德",
       "source": "《变形记》等希腊神话，奥维德/古典传统",
       "year": "公元前1世纪—公元1世纪",
       "medium": "文学/叙事",
@@ -5959,7 +6014,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY2-03.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "米诺斯迷宫"
     },
     {
       "id": "LY2-04",
@@ -5970,8 +6026,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "心理与认知",
       "scale": "LY",
-      "title": "世界底下隧道",
-      "author": "《世界底下的隧道》（The Tunnel Under the World），弗雷德里克·波尔",
+      "title": "The Tunnel Under the World",
+      "author": "弗雷德里克·波尔",
       "source": "《世界底下的隧道》（The Tunnel Under the World），弗雷德里克·波尔",
       "year": "1955",
       "medium": "文学/叙事",
@@ -5991,7 +6047,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY2-04.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "世界底下隧道"
     },
     {
       "id": "LY2-05",
@@ -6003,7 +6060,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "后室",
-      "author": "Know Your Meme（网络迷因资料库）",
+      "author": "",
       "source": "Know Your Meme（网络迷因资料库）",
       "year": "2019–今",
       "medium": "网络/数字文化；语言/社会概念；民俗/大众文化",
@@ -6035,7 +6092,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "阈限空间",
-      "author": "麻省理工学院出版社",
+      "author": "",
       "source": "麻省理工学院出版社",
       "year": "2010年代–今",
       "medium": "网络/数字文化；民俗/大众文化；建筑/公共空间",
@@ -6067,7 +6124,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "Tunnel Vision",
-      "author": "剑桥词典 / 社交媒体",
+      "author": "",
       "source": "剑桥词典 / 社交媒体",
       "year": "长期",
       "medium": "网络/数字文化；语言/社会概念",
@@ -6098,7 +6155,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "互联网兔子洞",
-      "author": "维基词典 / 网络文化资料",
+      "author": "",
       "source": "维基词典 / 网络文化资料",
       "year": "2000年代–今",
       "medium": "网络/数字文化",
@@ -6130,7 +6187,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "Noclip 穿模",
-      "author": "Know Your Meme（网络迷因资料库）",
+      "author": "",
       "source": "Know Your Meme（网络迷因资料库）",
       "year": "2010年代–今",
       "medium": "网络/数字文化；游戏/数字媒介；民俗/大众文化",
@@ -6161,7 +6218,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "黑箱",
-      "author": "系统论 / 工程学",
+      "author": "",
       "source": "系统论 / 工程学",
       "year": "20世纪–今",
       "medium": "系统/交互",
@@ -6191,7 +6248,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "信息孤岛",
-      "author": "组织与信息系统概念",
+      "author": "",
       "source": "组织与信息系统概念",
       "year": "20世纪–今",
       "medium": "信息管理/组织研究",
@@ -6222,7 +6279,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "确认偏误",
-      "author": "认知心理学概念",
+      "author": "",
       "source": "认知心理学概念",
       "year": "20世纪系统研究–今",
       "medium": "心理学/认知研究",
@@ -6253,7 +6310,7 @@
       "subcategory": "心理与认知",
       "scale": "LY",
       "title": "选择性接触",
-      "author": "传播学与心理学概念",
+      "author": "",
       "source": "传播学与心理学概念",
       "year": "20世纪–今",
       "medium": "传播学/认知研究",
@@ -6283,8 +6340,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "《铁幕：油桶墙（维斯康蒂隧道）》",
-      "author": "克里斯托与珍妮-克劳德 (Christo and Jeanne-Claude)",
+      "title": "Wall of Oil Barrels—The Iron Curtain",
+      "author": "克里斯托、珍妮-克劳德",
       "source": "克里斯托与珍妮-克劳德 (Christo and Jeanne-Claude)",
       "year": "1962年",
       "medium": "现场临时特定场域装置",
@@ -6304,7 +6361,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-01.jpg"
       ],
-      "reference": ""
+      "reference": "https://christojeanneclaude.net/artworks/the-iron-curtain/",
+      "formerTitle": "《铁幕：油桶墙（维斯康蒂隧道）》"
     },
     {
       "id": "LY3-02",
@@ -6315,8 +6373,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "地道战",
-      "author": "《地道战》抗战通俗文艺/电影文学本",
+      "title": "《地道战》",
+      "author": "任旭东",
       "source": "《地道战》抗战通俗文艺/电影文学本",
       "year": "1965",
       "medium": "文学/叙事；影视；社会/政治",
@@ -6336,7 +6394,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-02.png"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "地道战"
     },
     {
       "id": "LY3-03",
@@ -6347,8 +6406,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "《虚构的监狱：穹顶地下通道》",
-      "author": "乔瓦尼·巴蒂斯塔·皮拉内西 (G. B. Piranesi)",
+      "title": "Carceri d’invenzione",
+      "author": "乔瓦尼·巴蒂斯塔·皮拉内西",
       "source": "乔瓦尼·巴蒂斯塔·皮拉内西 (G. B. Piranesi)",
       "year": "1750年",
       "medium": "铜版画/蚀刻版画",
@@ -6368,7 +6427,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-03.png"
       ],
-      "reference": ""
+      "reference": "https://www.metmuseum.org/art/collection/search/337725",
+      "formerTitle": "《虚构的监狱：穹顶地下通道》"
     },
     {
       "id": "LY3-04",
@@ -6379,8 +6439,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "《极乐世界（深渊隧道）》",
-      "author": "伊万·纳瓦罗 (Iván Navarro)",
+      "title": "EXODO",
+      "author": "伊万·纳瓦罗",
       "source": "伊万·纳瓦罗 (Iván Navarro)",
       "year": "2008年",
       "medium": "霓虹灯与单向镜装置",
@@ -6400,7 +6460,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-04.png"
       ],
-      "reference": ""
+      "reference": "https://www.borusancontemporary.com/en/koleksiyon-ivan-navarro_1171",
+      "formerTitle": "《极乐世界（深渊隧道）》"
     },
     {
       "id": "LY3-05",
@@ -6412,7 +6473,7 @@
       "subcategory": "艺术与想象",
       "scale": "LY",
       "title": "隧道（摄影）",
-      "author": "杉本博司（Hiroshi Sugimoto）",
+      "author": "杉本博司",
       "source": "杉本博司（Hiroshi Sugimoto）",
       "year": "当代",
       "medium": "摄影,建筑",
@@ -6442,8 +6503,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "回声溶解系列（Echolyse Series）",
-      "author": "奥利维耶·拉齐（Olivier Ratsi）",
+      "title": "Echolyse",
+      "author": "奥利维耶·拉齐",
       "source": "奥利维耶·拉齐（Olivier Ratsi）",
       "year": "当代",
       "medium": "投影艺术",
@@ -6463,7 +6524,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-06.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "回声溶解系列（Echolyse Series）"
     },
     {
       "id": "LY3-07",
@@ -6505,8 +6567,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "大西洋底隧道（Tunnel under the Atlantic）",
-      "author": "莫奔（Maurice Benayoun）",
+      "title": "Tunnel under the Atlantic",
+      "author": "莫里斯·贝纳永",
       "source": "莫奔（Maurice Benayoun）",
       "year": "1995",
       "medium": "虚拟现实",
@@ -6526,7 +6588,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-08.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "大西洋底隧道（Tunnel under the Atlantic）"
     },
     {
       "id": "LY3-09",
@@ -6570,7 +6633,7 @@
       "subcategory": "艺术与想象",
       "scale": "LY",
       "title": "“互联网是一系列管子”",
-      "author": "美国国会档案 / 网络迷因",
+      "author": "",
       "source": "美国国会档案 / 网络迷因",
       "year": "2006–今",
       "medium": "网络/数字文化；语言/社会概念",
@@ -6602,7 +6665,7 @@
       "subcategory": "艺术与想象",
       "scale": "LY",
       "title": "平面隧道",
-      "author": "梁绍基（中国当代艺术家）",
+      "author": "梁绍基",
       "source": "梁绍基（中国当代艺术家）",
       "year": "当代",
       "medium": "当代装置",
@@ -6633,8 +6696,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "宇宙发生器（隧道变体）",
-      "author": "米卡·罗滕伯格（Mika Rottenberg）",
+      "title": "Cosmic Generator",
+      "author": "米卡·罗滕伯格",
       "source": "米卡·罗滕伯格（Mika Rottenberg）",
       "year": "2017",
       "medium": "视频装置",
@@ -6654,7 +6717,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-12.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "宇宙发生器（隧道变体）"
     },
     {
       "id": "LY3-13",
@@ -6697,8 +6761,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "《〈迷宫〉舞台幕布设计》",
-      "author": "Salvador Dalí / 萨尔瓦多·达利",
+      "title": "《迷宫》",
+      "author": "萨尔瓦多·达利",
       "source": "Salvador Dalí / 萨尔瓦多·达利",
       "year": "1941",
       "medium": "布面油画",
@@ -6718,7 +6782,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-14.jpeg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "《〈迷宫〉舞台幕布设计》"
     },
     {
       "id": "LY3-15",
@@ -6730,7 +6795,7 @@
       "subcategory": "艺术与想象",
       "scale": "LY",
       "title": "彭罗斯楼梯",
-      "author": "不可能图形",
+      "author": "",
       "source": "不可能图形",
       "year": "1958–今",
       "medium": "科学/数学",
@@ -6761,10 +6826,10 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "埃舍尔空间",
-      "author": "M.C. Escher",
+      "title": "《相对性》",
+      "author": "M. C. 埃舍尔",
       "source": "M.C. Escher",
-      "year": "20世纪",
+      "year": "1953",
       "medium": "建筑/空间",
       "domain": "建筑/空间",
       "description": "埃舍尔作品常让不同重力方向和建筑平面在同一画面中共存。可把隧道处理成多重方向系统：墙面可变成地面、出口可位于上方或背后，让空间失去单一重力和统一视点。",
@@ -6782,7 +6847,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-16.jpeg"
       ],
-      "reference": ""
+      "reference": "https://www.moma.org/collection/works/61398",
+      "formerTitle": "埃舍尔空间"
     },
     {
       "id": "LY3-17",
@@ -6794,7 +6860,7 @@
       "subcategory": "艺术与想象",
       "scale": "LY",
       "title": "迷宫",
-      "author": "古典空间原型",
+      "author": "",
       "source": "古典空间原型",
       "year": "古代–今",
       "medium": "建筑/空间",
@@ -6825,8 +6891,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "你的螺旋视野镜面隧道",
-      "author": "Olafur Eliasson / Studio Olafur Eliasson",
+      "title": "Your spiral view",
+      "author": "奥拉维尔·埃利亚松",
       "source": "Olafur Eliasson / Studio Olafur Eliasson",
       "year": "2002年",
       "medium": "艺术装置与空间幻觉",
@@ -6846,7 +6912,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-18.jpg"
       ],
-      "reference": ""
+      "reference": "https://olafureliasson.net/artwork/your-spiral-view-2002",
+      "formerTitle": "你的螺旋视野镜面隧道"
     },
     {
       "id": "LY3-19",
@@ -6857,8 +6924,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "光之内在美术馆地道",
-      "author": "James Turrell / Museum of Fine Arts Houston",
+      "title": "The Light Inside",
+      "author": "詹姆斯·特瑞尔",
       "source": "James Turrell / Museum of Fine Arts Houston",
       "year": "1999年",
       "medium": "光艺术与空间体验",
@@ -6877,7 +6944,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-19.jpg"
       ],
-      "reference": ""
+      "reference": "https://emuseum.mfah.org/objects/42358/visit",
+      "formerTitle": "光之内在美术馆地道"
     },
     {
       "id": "LY3-20",
@@ -6888,8 +6956,8 @@
       "categoryLabel": "隧道-光年",
       "subcategory": "艺术与想象",
       "scale": "LY",
-      "title": "清津峡光之隧道镜面洞口",
-      "author": "马岩松 / MAD Architects / 大地艺术祭",
+      "title": "《光之隧道》",
+      "author": "马岩松",
       "source": "马岩松 / MAD Architects / 大地艺术祭",
       "year": "2018年",
       "medium": "建筑艺术与空间想象",
@@ -6909,7 +6977,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/LY3-20.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "清津峡光之隧道镜面洞口"
     },
     {
       "id": "E2-01",
@@ -6921,7 +6990,7 @@
       "subcategory": "出口案例",
       "scale": "E2",
       "title": "《光之隧道》",
-      "author": "马岩松 / MAD 建筑事务所",
+      "author": "马岩松",
       "source": "马岩松 / MAD 建筑事务所",
       "year": "2018年",
       "medium": "建筑/景观改建装置",
@@ -6952,8 +7021,8 @@
       "categoryLabel": "出口",
       "subcategory": "出口案例",
       "scale": "E2",
-      "title": "从隧道看富士山（Mt. Fuji Seen Through a Tunnel）",
-      "author": "高桥松亭（Takahashi Shotei）",
+      "title": "Mt. Fuji Seen Through a Tunnel",
+      "author": "高桥松亭",
       "source": "高桥松亭（Takahashi Shotei）",
       "year": "约1929-1932",
       "medium": "木版画",
@@ -6972,7 +7041,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E2-02.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "从隧道看富士山（Mt. Fuji Seen Through a Tunnel）"
     },
     {
       "id": "E2-03",
@@ -6983,8 +7053,8 @@
       "categoryLabel": "出口",
       "subcategory": "出口案例",
       "scale": "E2",
-      "title": "生死隧道",
-      "author": "濒死体验文学",
+      "title": "Life After Life",
+      "author": "雷蒙德·穆迪",
       "source": "濒死体验文学",
       "year": "20世纪后期普及",
       "medium": "文学/叙事",
@@ -7004,7 +7074,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E2-03.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "生死隧道"
     },
     {
       "id": "E2-04",
@@ -7016,7 +7087,7 @@
       "subcategory": "出口案例",
       "scale": "E2",
       "title": "隧道尽头的光",
-      "author": "基督教/灵修文学传统，‌《约翰福音》注经传统+现代布道文学",
+      "author": "",
       "source": "基督教/灵修文学传统，‌《约翰福音》注经传统+现代布道文学",
       "year": "",
       "medium": "文学/叙事",
@@ -7046,8 +7117,8 @@
       "categoryLabel": "出口",
       "subcategory": "出口案例",
       "scale": "E2",
-      "title": "舞台隧道口",
-      "author": "《等待戈多》，贝克特",
+      "title": "《等待戈多》",
+      "author": "塞缪尔·贝克特",
       "source": "《等待戈多》，贝克特",
       "year": "1953",
       "medium": "文学/叙事",
@@ -7067,7 +7138,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E2-05.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "舞台隧道口"
     },
     {
       "id": "E2-06",
@@ -7078,8 +7150,8 @@
       "categoryLabel": "出口",
       "subcategory": "出口案例",
       "scale": "E2",
-      "title": "8号出口",
-      "author": "Steam",
+      "title": "《8号出口》",
+      "author": "Kotake Create",
       "source": "Steam",
       "year": "2023",
       "medium": "游戏/数字媒介；工程/基础设施",
@@ -7098,7 +7170,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E2-06.jpg"
       ],
-      "reference": ""
+      "reference": "",
+      "formerTitle": "8号出口"
     },
     {
       "id": "E2-07",
@@ -7110,7 +7183,7 @@
       "subcategory": "出口案例",
       "scale": "E2",
       "title": "Street View 隧道断点",
-      "author": "Google Street View",
+      "author": "",
       "source": "Google Street View",
       "year": "2007–今",
       "medium": "网络/数字文化",
@@ -7141,8 +7214,8 @@
       "categoryLabel": "出口",
       "subcategory": "出口案例",
       "scale": "E2",
-      "title": "门后的狭窄的通道",
-      "author": "尼尔·盖曼《鬼妈妈》",
+      "title": "《鬼妈妈》",
+      "author": "亨利·塞利克",
       "source": "尼尔·盖曼《鬼妈妈》",
       "year": "2009",
       "medium": "影视/叙事",
@@ -7161,7 +7234,8 @@
       "images": [
         "/A8-Tunnel-Site/images/catalogue/E2-08.jpg"
       ],
-      "reference": ""
+      "reference": "https://www.bcdb.com/cartoon/76469-coraline",
+      "formerTitle": "门后的狭窄的通道"
     }
   ]
 }

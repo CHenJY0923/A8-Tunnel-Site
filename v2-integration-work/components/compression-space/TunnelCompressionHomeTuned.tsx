@@ -292,7 +292,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
         clicked={indexStart.entry} anchor={{...indexStart.anchor,y:indexStart.anchor.y+(pane.current?.getBoundingClientRect().top??0)}} archive={archive}
         detailOpen={!!selected} onExpanded={indexExpanded} onClosed={indexClosed}
         onExit={exitIndex} onSelect={openIndexItem}/>}
-      {selected&&<ArchiveDetailCard entry={selected} phase={detailPhase} origin={origin} theme="night"
+      {selected&&<ArchiveDetailCard entry={selected} phase={detailPhase} origin={origin} theme={dark ? 'night' : 'day'}
         onClose={()=>setDetailPhase('closing')} onAnimationEnd={e=>{
           if(e.target!==e.currentTarget)return;
           if(detailPhase==='closing')setSelected(null);else setDetailPhase('open');

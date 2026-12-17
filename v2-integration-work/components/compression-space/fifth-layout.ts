@@ -46,6 +46,11 @@ export function archiveFrames(items:ArchiveDestination[],aspect:number):ArchiveF
    const position=new THREE.Vector3((cx/viewportW*2-1)*tan*distance*aspect,(1-cy/viewportH*2)*tan*distance,FIFTH_SPACE.cameraZ-distance);
    const quaternion=new THREE.Quaternion(),corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([u,v])=>new THREE.Vector3(u*width,v*height,0).add(position));
    const tint=new THREE.Color().setRGB(profile.primary[0],profile.primary[1],profile.primary[2],THREE.SRGBColorSpace);
+   // Lift the thumbnail's own tone, keeping its hue and the neutral families.
+   const hsl=tint.getHSL({h:0,s:0,l:0},THREE.SRGBColorSpace);
+   const lift=.075+.065*(.5+.5*Math.sin(t*9+families.indexOf(family)));
+   tint.setHSL(hsl.h,Math.min(1,hsl.s*(1.14+.08*Math.sin(t*12))+Math.min(.10,hsl.s*.30)),
+    hsl.l+(1-hsl.l)*(.23+lift),THREE.SRGBColorSpace);
    frames.push({destination:item,strokeEntryId:item.entry.id,index:frames.length,branch:families.indexOf(family),depthIndex,
     position,quaternion,width,height,corners,tint,edgeWidth:channel.edgeWidth,opacity:channel.opacity,depthFraction:t,channelId:'hue-'+family});
   }

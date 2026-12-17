@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
 import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
 import './search-controls.css';
+import ArchiveDetailContent from './ArchiveDetailContent';
 import { CaseLinks, buildRelations, type CaseRelations } from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
 
@@ -17,6 +18,8 @@ type Entry = {
   category: string;
   categoryLabel: string;
   title: string;
+  formerTitle?: string;
+  author?: string;
   source: string;
   year: string;
   tags: string[];
@@ -588,6 +591,8 @@ function ImageArchivePlane({
     }
     material.uniforms.uNight.value=mesh?.parent?.userData.night?1:0;
     material.uniforms.uFade.value=mesh?.userData.fade??1;
+    const related = mesh?.userData.linked === true;
+    const revealColor = selected || hovered || related ? 1 : 0;
     const detailActive = state === 'focusing' || state === 'revealing' || state === 'detail';
     if (state === 'closing') {
       closeStart.current ??= {
@@ -604,15 +609,15 @@ function ImageArchivePlane({
     } else {
       closeStart.current = null;
       material.uniforms.uOpacity.value = THREE.MathUtils.damp(material.uniforms.uOpacity.value, detailActive && !selected ? 0.16 : 1, 8, delta);
-      material.uniforms.uSaturation.value = THREE.MathUtils.damp(material.uniforms.uSaturation.value, selected || hovered ? 1 : 0, 9, delta);
+      material.uniforms.uSaturation.value = THREE.MathUtils.damp(material.uniforms.uSaturation.value, revealColor, 9, delta);
     }
-    if(state!=='closing' && Math.abs(material.uniforms.uSaturation.value-(selected||hovered?1:0))>.003)invalidate();
+    if(state!=='closing' && Math.abs(material.uniforms.uSaturation.value-revealColor)>.003)invalidate();
     const closingProgress = state === 'closing'
       ? THREE.MathUtils.clamp((performance.now() - stateStartedAt.current) / 1000 / CLOSE_DURATION_SECONDS, 0, 1)
       : 0;
     const keepSelectedOnTop = selected
       && (detailActive || (state === 'closing' && closingProgress < 1));
-    if (mesh?.userData.interactive) {
+    if (mesh?.userData.interactive && (hovered || selected)) {
       material.uniforms.uFade.value = THREE.MathUtils.lerp(material.uniforms.uFade.value, 1, material.uniforms.uSaturation.value);
     }
     material.depthTest = !keepSelectedOnTop;
@@ -1206,44 +1211,12 @@ function FilterGroup({
 }
 
 function SearchDetailPanel({ entry, state, onClose }: { entry: Entry; state: InteractionState; onClose: () => void }) {
-  const reference = entry.reference && /^https?:\/\//i.test(entry.reference) ? entry.reference : null;
-  const category = categories.find((item) => item.id === entry.category)?.label || entry.categoryLabel;
-  const facts = [
-    ['编号', entry.catalogueNumber || entry.id],
-    ['年代', entry.year],
-    ['类型', category],
-    ['出处 / 作者', entry.source],
-    ['媒介', entry.medium],
-    ['馆藏', entry.collection],
-    ['案例领域', entry.domain && entry.domain !== entry.medium ? entry.domain : ''],
-    ['标签', entry.tags?.join(' · ')],
-    ['隧道功能', entry.tunnelFunctions?.join(' · ')],
-    ['隧道类型', (entry.tunnelTypes?.length ? entry.tunnelTypes : entry.tunnelType ? [entry.tunnelType] : []).join(' · ')],
-  ].filter(([, value]) => value);
   return (
     <div className={`search-focus-layer is-${state}`}>
       <aside className="search-focus-detail" role="dialog" aria-modal="true" aria-label={entry.title}>
         <button className="search-detail-close" type="button" aria-label="关闭详情" onClick={onClose}>×</button>
         <div className="search-detail-copy">
-          <span className="search-detail-eyebrow">TUNNEL ARCHIVE / ENTRY</span>
-          <h2>{entry.title}</h2>
-          <dl>
-            {facts.map(([label, value], index) => (
-              <div className="search-detail-reveal" style={{ '--step': index } as React.CSSProperties} key={label}>
-                <dt>{label}</dt><dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {entry.description && (
-            <section className="search-detail-reveal" style={{ '--step': facts.length } as React.CSSProperties}>
-              <h3>介绍</h3><p>{entry.description}</p>
-            </section>
-          )}
-          {reference && (
-            <a className="search-detail-reveal search-reference" style={{ '--step': facts.length + 1 } as React.CSSProperties} href={reference} target="_blank" rel="noopener noreferrer">
-              查看资料来源 ↗
-            </a>
-          )}
+          <ArchiveDetailContent entry={entry} variant="search" />
         </div>
       </aside>
     </div>
@@ -1365,6 +1338,8 @@ export default function ArchiveSearch({
       entry.catalogueNumber,
       entry.categoryLabel,
       entry.title,
+      entry.formerTitle,
+      entry.author,
       entry.source,
       entry.year,
       entry.description,

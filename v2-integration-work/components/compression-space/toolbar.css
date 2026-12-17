@@ -42,3 +42,10 @@
 .tunnel-toolbar .tunnel-mode-tool:is(:hover,:focus-visible):not(:disabled){width:166px}
 .tunnel-toolbar .tunnel-labelled-tool:is(:hover,:focus-visible):not(:disabled)::before{opacity:1;transform:translateX(0)}
 @media(prefers-reduced-motion:reduce){.tunnel-toolbar .tunnel-labelled-tool,.tunnel-toolbar .tunnel-labelled-tool::before{transition:none}}
+
+.tunnel-app:not(.lights-off) .tunnel-toolbar .tunnel-tool:is(:hover, :focus-visible, [aria-pressed=true]) {
+  color: #191919;
+}
+.tunnel-app:not(.lights-off) .tunnel-toolbar-trigger:is(:hover, :focus-visible) {
+  color: #191919;
+}

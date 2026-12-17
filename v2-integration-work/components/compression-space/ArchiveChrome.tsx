@@ -2,11 +2,10 @@
 import {useEffect} from 'react';
 import type {CSSProperties, AnimationEvent as ReactAnimationEvent} from 'react';
 import type {Case} from './model';
-type Entry = Case;
+import ArchiveDetailContent from '../ArchiveDetailContent';
+
+type Entry = Pick<Case, 'id' | 'title' | 'category' | 'categoryLabel' | 'description' | 'year' | 'image' | 'tags' | 'author' | 'catalogueNumber'> & { medium?: string; tunnelType?: string; tunnelTypes?: string[]; reference?: string };
 type DetailPhase = 'opening'|'open'|'closing';
-const INFO_CATEGORY_LABELS:Record<string,string>={art:'艺术档案',literature:'文学文本',social:'社会素材',form:'形式语言'};
-const formatArchiveId=(s:string)=>s;
-const getArchiveTags=(entry:Case)=>entry.tags??[];
 export function WallLightSwitch({ lightsOff, onToggle }: { lightsOff: boolean; onToggle: () => void }) {
   return (
     <button type="button" className={`wall-light-switch${lightsOff ? ' is-off' : ''}`}
@@ -47,10 +46,6 @@ export function WallFlashlightSwitch({
 }
 
 
-function revealStep(step: number) {
-  return { '--reveal-step': step } as CSSProperties;
-}
-
 export function ArchiveDetailCard({
   entry,
   phase,
@@ -73,13 +68,6 @@ export function ArchiveDetailCard({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
-  const facts = [
-    { label: '作品', value: entry.title },
-    { label: '作者', value: entry.author || entry.source || '—' },
-    { label: '年代', value: entry.year || '—' },
-    { label: '类型', value: INFO_CATEGORY_LABELS[entry.category] || entry.categoryLabel },
-  ];
-  const displayTags = getArchiveTags(entry);
   const cardStyle = {
     '--archive-origin-x': `${origin.x}px`,
     '--archive-origin-y': `${origin.y}px`,
@@ -117,33 +105,7 @@ export function ArchiveDetailCard({
           >
             ×
           </button>
-          <h2 className="archive-detail-id archive-detail-reveal" style={revealStep(0)}>
-            {formatArchiveId(entry.catalogueNumber || entry.id)}
-          </h2>
-          <dl className="archive-detail-facts">
-            {facts.map(({ label, value }, index) => (
-              <div
-                className="archive-detail-reveal"
-                style={revealStep(index + 1)}
-                key={label}
-              >
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <section
-            className="archive-detail-description archive-detail-reveal"
-            style={revealStep(5)}
-          >
-            <h3>简介</h3>
-            <p>{entry.description || '—'}</p>
-          </section>
-          <section className="archive-detail-tags archive-detail-reveal" style={revealStep(6)}>
-            <div>
-              {displayTags.map((tag) => <span key={tag}>{tag}</span>)}
-            </div>
-          </section>
+          <ArchiveDetailContent entry={entry} variant="card" />
         </div>
       </aside>
     </div>

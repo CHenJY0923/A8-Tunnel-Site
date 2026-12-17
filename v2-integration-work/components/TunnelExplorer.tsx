@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react';
 import type { AnimationEvent as ReactAnimationEvent, CSSProperties } from 'react';
+import { ArchiveDetailCard } from './compression-space/ArchiveChrome';
 
 type Entry = {
   id: string;
@@ -154,10 +155,6 @@ function fallbackArchiveTags(entry: Entry) {
   return result.slice(0, 4);
 }
 
-function getArchiveTags(entry: Entry) {
-  const sourceTags = normalizeArchiveTags(entry.tags);
-  return sourceTags.length ? sourceTags : fallbackArchiveTags(entry);
-}
 
 function filterEntries(entries: Entry[], filters: ArchiveFilters) {
   const { query, category, year, tag, source, sort } = filters;
@@ -872,125 +869,11 @@ function TunnelScene({
   );
 }
 
-const INFO_CATEGORY_LABELS: Record<string, string> = {
-  art: '艺术档案',
-  literature: '文学文本',
-  social: '社会素材',
-  form: '形式语言',
-};
 
 type DetailPhase = 'opening' | 'open' | 'closing';
 
-function revealStep(step: number) {
-  return { '--reveal-step': step } as CSSProperties;
-}
-
-function ArchiveDetailCard({
-  entry,
-  phase,
-  origin,
-  onClose,
-  onAnimationEnd,
-}: {
-  entry: Entry;
-  phase: DetailPhase;
-  origin: { x: number; y: number };
-  onClose: () => void;
-  onAnimationEnd: (event: ReactAnimationEvent<HTMLElement>) => void;
-}) {
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [onClose]);
-  const facts = [
-    { label: '作品', value: entry.title },
-    { label: '作者', value: entry.author || entry.source || '—' },
-    { label: '年代', value: entry.year || '—' },
-    { label: '类型', value: INFO_CATEGORY_LABELS[entry.category] || entry.categoryLabel },
-  ];
-  const displayTags = getArchiveTags(entry);
-  const cardStyle = {
-    '--archive-origin-x': `${origin.x}px`,
-    '--archive-origin-y': `${origin.y}px`,
-  } as CSSProperties;
-  return (
-    <div className={`archive-detail-layer is-${phase}`}>
-      <button
-        type="button"
-        className="archive-detail-backdrop"
-        onClick={onClose}
-        aria-label="关闭档案卡"
-      />
-      <aside
-        className="archive-detail-card"
-        style={cardStyle}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${entry.title} 档案资料`}
-        onAnimationEnd={onAnimationEnd}
-      >
-        <figure className="archive-detail-visual">
-          {entry.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={entry.image} alt={entry.title} loading="eager" />
-          ) : (
-            <span className="archive-image-missing" aria-hidden="true" />
-          )}
-        </figure>
-        <div className="archive-detail-copy">
-          <button
-            type="button"
-            className="archive-detail-close"
-            onClick={onClose}
-            aria-label="关闭档案卡"
-          >
-            ×
-          </button>
-          <h2 className="archive-detail-id archive-detail-reveal" style={revealStep(0)}>
-            {formatArchiveId(entry.catalogueNumber || entry.id)}
-          </h2>
-          <dl className="archive-detail-facts">
-            {facts.map(({ label, value }, index) => (
-              <div
-                className="archive-detail-reveal"
-                style={revealStep(index + 1)}
-                key={label}
-              >
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <section
-            className="archive-detail-description archive-detail-reveal"
-            style={revealStep(5)}
-          >
-            <h3>简介</h3>
-            <p>{entry.description || '—'}</p>
-          </section>
-          <section className="archive-detail-tags archive-detail-reveal" style={revealStep(6)}>
-            <div>
-              {displayTags.map((tag) => <span key={tag}>{tag}</span>)}
-            </div>
-          </section>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
 export default function TunnelExplorer({ archive }: { archive: Archive }) {
-  const entries = useMemo(
-    () =>
-      archive.entries.map((entry) => ({
-        ...entry,
-        title: entry.title.replace(/[《》〈〉]/g, '').trim(),
-      })),
-    [archive.entries],
-  );
+  const entries = archive.entries;
   const defaultFilters = useMemo<ArchiveFilters>(
     () => ({
       query: '',
@@ -1118,6 +1001,7 @@ export default function TunnelExplorer({ archive }: { archive: Archive }) {
             phase={detailPhase}
             origin={detailOrigin}
             onClose={closeEntry}
+            theme={lightsOff ? 'night' : 'day'}
             onAnimationEnd={finishDetailAnimation}
           />
         )}

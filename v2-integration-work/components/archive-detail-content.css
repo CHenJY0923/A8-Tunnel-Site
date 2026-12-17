@@ -1,0 +1,57 @@
+/* Shared layout for every archive record, including the search overlay. */
+.case-detail-content {
+  --detail-muted: #646464;
+  --detail-rule: #d3d3d3;
+  color: #202020;
+}
+[data-detail-theme='night'] .case-detail-content,
+.search-app[data-theme='night'] .case-detail-content {
+  --detail-muted: #bbb;
+  --detail-rule: #444;
+  color: #eee;
+}
+.case-detail-content .case-detail-eyebrow {
+  display: block;
+  color: var(--detail-muted);
+  font-size: var(--type-note);
+  letter-spacing: .1em;
+}
+.case-detail-content h2 {
+  color: inherit;
+  margin: 14px 0 26px;
+}
+.case-detail-content dl {
+  margin: 0;
+}
+.case-detail-content dl > div,
+.case-detail-content > section {
+  display: block;
+  padding: 15px 0 17px;
+  border-top: 1px solid var(--detail-rule);
+}
+.case-detail-content :is(dt, h3) {
+  color: var(--detail-muted);
+  margin: 0 0 7px;
+  font-size: var(--type-note);
+  font-weight: var(--type-regular);
+  letter-spacing: .025em;
+}
+.case-detail-content :is(dd, p) {
+  display: block;
+  color: inherit;
+  margin: 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.case-detail-content .case-detail-reference {
+  display: inline-block;
+  color: var(--detail-muted);
+  margin: 10px 0 18px;
+  font-size: var(--type-body);
+}
+.archive-detail-card .archive-detail-visual img {
+  object-fit: contain;
+}
+.archive-detail-layer[data-detail-theme='day'] .archive-detail-close {
+  color: #646464;
+}
