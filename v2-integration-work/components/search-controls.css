@@ -6,8 +6,8 @@
   --quiet: #626262;
   --control-size: 46px;
   --edge: 20px;
-  --action-size: 14px;
-  --label-size: 13px;
+  --action-size: var(--type-body);
+  --label-size: var(--type-note);
   color: var(--control-text);
 }
 .search-app[data-theme="night"] {
@@ -94,7 +94,7 @@
   .search-app[data-theme] .search-filters { background: var(--panel-bg); }
 }
 @media(max-width:380px){
-  .search-app[data-theme] { --edge: 9px; --action-size: 13px; --label-size: 12px; }
+  .search-app[data-theme] { --edge: 9px; }
   .search-app[data-theme] .search-tools { padding: 0 8px; gap: 6px; }
 }
 .search-app .search-common-clues:not(:empty){

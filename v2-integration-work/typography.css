@@ -1,0 +1,99 @@
+@font-face {
+  font-family: 'Source Han Sans CN';
+  src: url('/A8-Tunnel-Site/SourceHanSansCN-Regular.otf') format('opentype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2E80-303F, U+3100-312F, U+31C0-31EF, U+3400-4DBF, U+4E00-9FFF,
+    U+F900-FAFF, U+FF00-FFEF, U+20000-2FA1F;
+}
+
+:root {
+  --type-family: 'Source Han Sans CN', Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --type-title: clamp(24px, 2.4vw, 32px);
+  --type-section: 16px;
+  --type-body: 14px;
+  --type-note: 12px;
+  --type-regular: 400;
+  --type-heading: 700;
+}
+
+/* Typography has priority over the older route styles and asynchronously
+   loaded component styles. Colours, positioning and interaction stay local. */
+@layer site-typography {
+  body, body :where(*) {
+    font-family: var(--type-family) !important;
+  }
+  body {
+    font-size: var(--type-body);
+    font-weight: var(--type-regular);
+  }
+  :is(.tunnel-opening-title, .tunnel-opening-title *, .archive-index-folder-tab, .archive-index-tab-label) {
+    font-family: Arial, Helvetica, sans-serif !important;
+  }
+
+  :is(.archive-header h1, .archive-header h1 a, .archive-detail-id, .search-detail-copy h2,
+      .clue-explorer h2, .archive-index-intro h2) {
+    font-size: var(--type-title) !important;
+    font-weight: var(--type-heading) !important;
+    line-height: 1.3 !important;
+    font-synthesis: weight !important;
+  }
+
+  :is(.search-filter-drawer-heading > span, .fifth-preview-controls-heading > span,
+      .compression-tuning-panel header strong, .archive-index-font-panel header,
+      .clue-ruler-word-label, .clue-tree-branch h3, .clue-all-heading h3,
+      .is-clue-night .fifth-clue-anchors button, .fifth-clue-anchors button,
+      .archive-index-panel-title, .search-no-results strong, .tunnel-entry-loading p) {
+    font-size: var(--type-section) !important;
+    font-weight: var(--type-heading) !important;
+    line-height: 1.4 !important;
+    font-synthesis: weight !important;
+  }
+
+  :is(.archive-header nav :is(a, button), .archive-navigation-label, .archive-header-name,
+      .search-theme, .search-return, .search-filter-toggle, .search-filter-chips button,
+      .search-filter-group > header button, .search-filter-clear, .search-no-results button,
+      .search-tools label, .search-input-wrap input, .search-reference,
+      .archive-detail-facts dd, .archive-detail-description p,
+      .search-detail-copy dd, .search-detail-copy p, .archive-detail-tags span,
+      .clue-explorer-return, .clue-ruler-toolbar button, .clue-view-all, .clue-all-heading input,
+      .clue-explorer-empty, .clue-case-caption > span, .fifth-back-action,
+      .fifth-preview-caption, .fifth-preview-controls label, .fifth-preview-reset,
+      .fifth-secondary-controls button, .fifth-unresolved button, .fifth-unresolved p,
+      .compression-tuning-panel label, .compression-tuning-panel output,
+      .archive-index-intro p, .archive-index-intro b, .archive-index-panel-description,
+      .archive-index-reset, .archive-index-exit, .archive-index-font-panel label,
+      .tunnel-mode-switch, .tunnel-mini-map-toggle, .tunnel-sound-toggle,
+      .preview-route-error p, .preview-route-error button) {
+    font-size: var(--type-body) !important;
+    font-weight: var(--type-regular) !important;
+  }
+
+  :is(.search-tools > span, .search-filter-group > header > span, .search-hud,
+      .search-common-clues, .search-detail-eyebrow, .search-detail-copy :is(dt, h3),
+      .archive-detail-facts dt, .archive-detail-description h3,
+      .tunnel-interaction-hint, .tunnel-entry-loading span, .fifth-space-hint,
+      .fifth-preview-empty, .fifth-preview-caption > span, .fifth-axis-label, .fifth-keyword-en,
+      .clue-explorer-eyebrow, .clue-ruler-toolbar p, .clue-ruler-count, .clue-ruler-word small,
+      .clue-tree-branch h3 small, .clue-all-heading h3 small, .clue-view-all span,
+      .clue-case-caption small, .clue-tree-note, .clue-tree-mobile-hint, .fifth-clue-explore-link,
+      .clue-scale-controller .clue-scale-tick, .compression-tuning-panel :is(kbd, p),
+      .archive-index-intro-count, .archive-index-intro small) {
+    font-size: var(--type-note) !important;
+    font-weight: var(--type-regular) !important;
+    line-height: 1.45 !important;
+  }
+
+  .tunnel-toolbar .tunnel-labelled-tool::before {
+    font-family: var(--type-family) !important;
+    font-size: var(--type-body) !important;
+    font-weight: var(--type-regular) !important;
+  }
+}
+
+@media (max-width: 800px) {
+  /* Leave room for the count alongside the query on the narrowest screens. */
+  .search-app[data-theme] .search-input-wrap { min-width: 0; }
+  .search-app[data-theme] .search-tools > span { white-space: nowrap; }
+}

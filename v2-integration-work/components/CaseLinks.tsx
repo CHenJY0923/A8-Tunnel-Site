@@ -39,26 +39,47 @@ type RelatedCase = { entry: Case; clues: string[] };
 
 const MAX_RELATED_CASES = 3;
 
-// Rank catalogue matches once. Hover selects from that fixed order using only
-// photographs currently on screen.
-function buildRelations(entries: Case[]) {
+// Build the same undirected connections for every viewport. Visibility
+// determines which edges are drawn, never which cases are related.
+export function buildRelations(entries: Case[]) {
   const frequency = new Map<string, number>();
+  const relations = new Map<string, RelatedCase[]>();
   for (const entry of entries) {
+    relations.set(entry.id, []);
     for (const tag of entry.tags) frequency.set(tag, (frequency.get(tag) ?? 0) + 1);
   }
-  return new Map(entries.map(source => {
-    const ranked = entries.flatMap(entry => {
-      if (entry.id === source.id) return [];
-      const tags = source.tags.filter(tag => entry.tags.includes(tag));
-      const sharedType = source.tunnelTypes?.find(type => entry.tunnelTypes?.includes(type));
-      if (!tags.length && !sharedType) return [];
+  const ranked: {a: Case; b: Case; clues: string[]; score: number}[] = [];
+  const ordered = [...entries].sort((a, b) => a.id.localeCompare(b.id));
+  for (let i = 0; i < ordered.length; i++) {
+    const a = ordered[i];
+    for (let j = i + 1; j < ordered.length; j++) {
+      const b = ordered[j];
+      const tags = a.tags.filter(tag => b.tags.includes(tag));
+      if (!tags.length) continue;
+      const sharedType = a.tunnelTypes?.find(type => b.tunnelTypes?.includes(type));
       const clues = sharedType ? [...tags, sharedType] : tags;
       const rarity = tags.reduce((sum, tag) => sum + 1 / (frequency.get(tag) ?? 1), 0);
-      const score = tags.length * 2 + Number(!!sharedType) + rarity;
-      return [{entry, clues, score}];
-    }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
-    return [source.id, ranked];
-  }));
+      ranked.push({ a, b, clues, score: tags.length * 2 + Number(!!sharedType) + rarity });
+    }
+  }
+  ranked.sort((a, b) => b.score - a.score);
+  const best = new Map<string, number>();
+  for (const { a, b, score } of ranked) {
+    if (!best.has(a.id)) best.set(a.id, score);
+    if (!best.has(b.id)) best.set(b.id, score);
+  }
+  for (const { a, b, clues, score } of ranked) {
+    const left = relations.get(a.id)!;
+    const right = relations.get(b.id)!;
+    if (left.length >= MAX_RELATED_CASES || right.length >= MAX_RELATED_CASES) continue;
+    // Additional links should be comparable to the cases' strongest matches.
+    // Keep a weaker shared-tag link available for an otherwise isolated case.
+    const strong = clues.length > 1 && score >= .85 * Math.max(best.get(a.id)!, best.get(b.id)!);
+    if (!strong && left.length && right.length) continue;
+    left.push({ entry: b, clues });
+    right.push({ entry: a, clues });
+  }
+  return relations;
 }
 
 function makeSegment(a: Card, b: Card, clues: string[]): Segment | undefined {
@@ -83,7 +104,7 @@ function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limi
   const byId = new Map(cards.map(card => [card.entry.id, card]));
   const candidates: Segment[] = [];
   for (const a of cards) {
-    for (const match of relations.get(a.entry.id)?.slice(0, MAX_RELATED_CASES) ?? []) {
+    for (const match of relations.get(a.entry.id) ?? []) {
       const b = byId.get(match.entry.id);
       if (!b || Math.abs(a.z - b.z) > 13) continue;
       const segment = makeSegment(a, b, match.clues);
@@ -112,9 +133,11 @@ const vertex=`attribute vec2 style;
 varying vec2 vStyle;
 void main(){vStyle=style;gl_Position=vec4(position.xy,0.,1.);}`;
 const fragment=`uniform float night;
+uniform float lineHalfWidth;
 varying vec2 vStyle;
 void main(){
-  float a=1.-smoothstep(.05,.86,abs(vStyle.x));
+  float aa=max(.38,.5*fwidth(vStyle.x));
+  float a=1.-smoothstep(lineHalfWidth-aa,lineHalfWidth+aa,abs(vStyle.x));
   gl_FragColor=vec4(mix(vec3(.18,.23,.28),vec3(.93,.95,1.),night),a*vStyle.y);
 }`;
 
@@ -126,7 +149,7 @@ export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];gro
     const positions=new THREE.BufferAttribute(new Float32Array(6*6*3),3);
     const style=new THREE.BufferAttribute(new Float32Array(6*6*2),2);
     geometry.setAttribute('position',positions);geometry.setAttribute('style',style);
-    const uniforms={night:{value:0}};
+    const uniforms={night:{value:0},lineHalfWidth:{value:.46}};
     const wire=new THREE.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,
       transparent:true,side:THREE.DoubleSide,depthWrite:false,depthTest:false,toneMapped:false});
     wire.forceSinglePass=true;
@@ -157,18 +180,12 @@ export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];gro
       cards.push({x,y,w,h,z,entry,hot});
     }
     const hot = cards.find(card => card.hot);
-    const idle = idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32));
     const chosen: Segment[] = [];
     if (hot) {
-      // Keep an existing visible connection when entering hover. Fill any
-      // remaining slots in catalogue order using the actual visible meshes.
-      const previous = idle.find(segment => segment.a === hot || segment.b === hot);
-      if (previous) chosen.push(previous);
       const onScreen = new Map(cards.map(card => [card.entry.id, card]));
       for (const match of relations.get(hot.entry.id) ?? []) {
-        if (chosen.length >= MAX_RELATED_CASES) break;
         const target = onScreen.get(match.entry.id);
-        if (!target || chosen.some(link => link.a === target || link.b === target)) continue;
+        if (!target) continue;
         const direct = makeSegment(hot, target, match.clues);
         if (!direct || direct.length < 8) continue;
         // Both endpoints must actually be in view, including when a photo is
@@ -186,20 +203,22 @@ export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];gro
       }).join(' / ');
       if (note.current && note.current.textContent !== label) note.current.textContent = label;
     } else {
-      chosen.push(...idle);
+      chosen.push(...idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32)));
       if (note.current?.textContent) note.current.textContent = '';
     }
     const next=new Map<string,number>();
     let n=0;
+    const aaExtent = 1.5;
+    uniforms.lineHalfWidth.value = hot ? .33 : .46;
     for(const s of chosen){
       const target=hot ? .44 : night ? .16 : .135;
       const alpha=THREE.MathUtils.damp(lines.opacity.get(s.key)??0,target,16,Math.min(dt,.05));
       if(Math.abs(alpha-target)>.004)invalidate();
       next.set(s.key,alpha);
       for(const [t,side] of [[0,-1],[0,1],[1,1],[0,-1],[1,1],[1,-1]]){
-        const x=s.x+t*s.dx-side*s.dy/s.length,y=s.y+t*s.dy+side*s.dx/s.length;
+        const x=s.x+t*s.dx-side*aaExtent*s.dy/s.length,y=s.y+t*s.dy+side*aaExtent*s.dx/s.length;
         positions.setXYZ(n,x*2/size.width,y*2/size.height,0);
-        style.setXY(n++,side,alpha);
+        style.setXY(n++,side*aaExtent,alpha);
       }
     }
     lines.opacity=next;

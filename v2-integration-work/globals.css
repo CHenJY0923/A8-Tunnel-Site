@@ -1,3 +1,4 @@
+@import './typography.css';
 
 :root {
   --page-bg: #fafafa;
@@ -959,21 +960,6 @@ button {
   }
 }
 
-/* Unified Latin/CJK typography; retain the existing sizes and spacing. */
-@font-face {
-  font-family: 'Source Han Sans Regular';
-  src: url('/A8-Tunnel-Site/SourceHanSansCN-Regular.otf') format('opentype');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-.tunnel-app,
-.tunnel-app * {
-  font-family:
-    Helvetica, 'Helvetica Neue', Arial, 'Source Han Sans Regular', sans-serif !important;
-  font-weight: 400 !important;
-  font-synthesis: none;
-}
 .tunnel-app .archive-card-placeholder > .text-cover-label {
   display: block;
   margin: 0;
@@ -2330,15 +2316,6 @@ button {
   }
 }
 
-/* The shared header component uses one title treatment on every route. */
-.archive-header h1,
-.archive-header h1 a {
-  font-family:
-    Helvetica, 'Helvetica Neue', Arial, 'Source Han Sans Regular', sans-serif !important;
-  font-weight: 400 !important;
-  font-synthesis: none;
-}
-
 .tunnel-sound-toggle {
   position: absolute;
   z-index: 40;
@@ -2398,7 +2375,6 @@ button {
 }
 
 /* Immersive search: discoverable edge control, with a hover/click drawer. */
-html body *{font-family:Arial,'Source Han Sans Regular','Microsoft YaHei',sans-serif!important}
 .search-app .search-return{position:absolute;top:24px;left:24px;z-index:45;display:flex;align-items:center;gap:7px;padding:10px 12px;border:1px solid #d7d7d7;background:#ffffffdf;border-radius:22px;color:#666;font-size:13px;text-decoration:none}
 .search-return svg{width:17px;height:17px}
 .search-app .search-tools{top:24px}
