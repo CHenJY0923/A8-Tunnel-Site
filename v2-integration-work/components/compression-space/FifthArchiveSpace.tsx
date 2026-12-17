@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MutableRefObject,type CSSProperties} from 'react';
+import {memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MutableRefObject,type CSSProperties} from 'react';
 import {Canvas,useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import type {ArchiveDestination} from './archive-destinations';
@@ -76,7 +76,7 @@ void main(){
 }`;
 const imageVertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
 
-function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
+const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
   onInspect:(item:ArchiveDestination)=>void;detailOpen:boolean;
   clueNight:boolean;
   clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;
@@ -100,14 +100,10 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const picker=useMemo(()=>createFramePicker(frames),[frames]);
   useEffect(()=>()=>picker.dispose(),[picker]);
   const colorPicker=useMemo(()=>createColorFramePicker(colorFrames),[colorFrames]);
-  const current=useRef<number|null>(null),leaveAge=useRef(0);
-  const colorTarget=useRef<number|null>(null);
-  const previewUpdate=useRef({index:null as number|null,time:-Infinity});
-  const nextFrameAt=useRef(0);
+  const current=useRef<number|null>(null);
   const inputRevision=useRef(-1),manual=useRef<number|null>(null);
   const lastCameraZ=useRef(FIFTH_SPACE.cameraZ);
   const expanded=useRef<THREE.Mesh>(null);
-  const frontFade=useRef({progress:0,depth:-1,tunnel:-1,channel:''});
   const pendingImages=useRef(new Set<string>());
   const unavailableImages=useRef(new Set<string>());
   const sourceCache=useRef(new Map<string,{texture:THREE.Texture;aspect:number;src:string}>());
@@ -164,7 +160,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     frames.forEach(frame=>{dummy.position.copy(frame.position);dummy.quaternion.copy(frame.quaternion);
       dummy.scale.set(frame.width,frame.height,1);dummy.updateMatrix();instanced.current!.setMatrixAt(frame.index,dummy.matrix);});
     instanced.current.instanceMatrix.needsUpdate=true;
-    current.current=null;colorTarget.current=null;onActive(null);
+    current.current=null;manual.current=null;inputRevision.current=-1;onActive(null);
   },[frames,geometry]);
   const prepareImage=useCallback((key:string,preview:FifthPreview)=>{
     const cached=sourceCache.current.get(key);
@@ -230,8 +226,9 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const work=useMemo(()=>({ray:new THREE.Raycaster(),ndc:new THREE.Vector2(),v:new THREE.Vector3(),target:new THREE.Vector3(),
     rotation:new THREE.Quaternion(),points:Array.from({length:4},()=>new THREE.Vector2())}),[]);
   const activate=(index:number|null)=>{
-    if(index===current.current){leaveAge.current=0;return;}
-    current.current=index;leaveAge.current=0;
+    if(index===current.current)return;
+    current.current=index;
+    onActive(index===null?null:frames[index]);
   };
   useEffect(()=>{invalidate();},[detailOpen,invalidate]);
   useFrame((_,delta)=>{
@@ -257,7 +254,14 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     regroup.progress=Math.min(1,regroup.progress+Math.min(dt,.05)/CLUE_SECONDS);
 
     const moving=layoutMix.current!==target||regroup.progress<1;
-    if(moving&&!wasMoving.current){activate(null);state.manual=null;state.click=false;manual.current=null;}
+    if(moving&&!wasMoving.current){
+      activate(null);state.manual=null;state.click=false;manual.current=null;
+      material.uniforms.uActive.value=-1;
+      material.uniforms.uSelectedTunnel.value=-1;
+      material.uniforms.uSelectedLocalDepth.value=-1;
+      material.uniforms.uFrontBlend.value=0;
+      if(expanded.current)expanded.current.visible=false;
+    }
     const mix=THREE.MathUtils.smoothstep(layoutMix.current,0,1);
     if(scene.background instanceof THREE.Color)scene.background.setScalar(mix*(clueNight?0:1));
     material.uniforms.uClueNight.value=clueNight?mix:0;
@@ -333,78 +337,43 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       const next=lane[Math.max(0,Math.min(lane.length-1,at+state.manual))];
       manual.current=next.index;activate(next.index);state.manual=null;
     }
-    let closest: number | null = current.current;
-    if (state.inside && manual.current === null) {
-      if (mode === 'color') {
-        if (pointerChanged || state.click || zoomMoved) {
-          const focal = size.height / (2 * Math.tan(FIFTH_SPACE.fov * Math.PI / 360));
-          colorTarget.current = colorPicker.pick(state.x - size.width / 2, size.height / 2 - state.y,
-            camera.position.z, focal, current.current === null ? undefined : frames[current.current]?.channelId);
-        }
-        const targetFrame = colorTarget.current;
-        const now = performance.now();
-        if (targetFrame !== null && targetFrame !== current.current) {
-          if (now >= nextFrameAt.current || state.click) {
-            const step = state.click ? targetFrame : colorPicker.next(current.current, targetFrame);
-            const entry = frames[step].destination!.entry;
-            if (getImage(entry) || unavailableImages.current.has(entry.image)) {
-              closest = step;
-              nextFrameAt.current = now + 12;
-              invalidate();
-            }
-          } else {
-            invalidate();
-          }
-        } else {
-          closest = targetFrame;
-        }
+    if (manual.current === null) {
+      if (!state.inside) {
+        activate(null);
       } else if (pointerChanged || state.click || zoomMoved) {
-        work.ndc.set(state.x / size.width * 2 - 1, 1 - state.y / size.height * 2);
-        work.ray.setFromCamera(work.ndc, camera);
-        closest=picker.pick(work.ray,current.current,index=>{
-          const candidate=frames[index];
-          candidate.corners.forEach((corner,i)=>{work.v.copy(corner).project(camera);
-            work.points[i].set((work.v.x+1)*size.width/2,(1-work.v.y)*size.height/2);});
-          return work.points.some((a,i)=>{const b=work.points[(i+1)%4];return segmentDistance(state.x,state.y,a.x,a.y,b.x,b.y)<=4;});
-        });
+        if (mode === 'color') {
+          const focal = size.height / (2 * Math.tan(FIFTH_SPACE.fov * Math.PI / 360));
+          activate(colorPicker.pick(state.x - size.width / 2, size.height / 2 - state.y, camera.position.z, focal));
+        } else {
+          work.ndc.set(state.x / size.width * 2 - 1, 1 - state.y / size.height * 2);
+          work.ray.setFromCamera(work.ndc, camera);
+          activate(picker.pick(work.ray,current.current,index=>{
+            const candidate=frames[index];
+            candidate.corners.forEach((corner,i)=>{work.v.copy(corner).project(camera);
+              work.points[i].set((work.v.x+1)*size.width/2,(1-work.v.y)*size.height/2);});
+            return work.points.some((a,i)=>{const b=work.points[(i+1)%4];return segmentDistance(state.x,state.y,a.x,a.y,b.x,b.y)<=4;});
+          }));
+        }
       }
-      if(closest!==null)activate(closest);
-      else {leaveAge.current+=dt;if(leaveAge.current>FIFTH_HOVER.leaveGraceSeconds)activate(null);}
-    }else if(!state.inside&&manual.current===null){
-      leaveAge.current+=dt;if(leaveAge.current>FIFTH_HOVER.leaveGraceSeconds)activate(null);
     }
     const frame=current.current===null?null:frames[current.current];
-    const displayFrame=frame;
     const image=frame?.destination ? getImage(frame.destination.entry) : null;
-    // Update the WebGL photo in the same frame as the pick. The React caption
-    // can follow independently without clearing the image between selections.
-    const now=performance.now();
-    if(previewUpdate.current.index!==current.current){
-      if(now-previewUpdate.current.time>=48){
-        previewUpdate.current={index:current.current,time:now};
-        onActive(frame);
-      }else invalidate();
-    }
-    material.uniforms.uActive.value=current.current??-1;
+    // Use the current hit for the outline and photo in the same render.
+    // A late texture may fill this slot only while it is still selected.
+    material.uniforms.uActive.value=frame?.index??-1;
+    material.uniforms.uSelectedTunnel.value=frame?tunnelIds.get(frame.channelId)!:-1;
+    material.uniforms.uSelectedLocalDepth.value=frame?.depthIndex??-1;
+    material.uniforms.uFrontBlend.value=frame?1:0;
     const photoVisible=!!frame&&!!image&&!!expanded.current;
-    if(expanded.current)expanded.current.visible=photoVisible;
-    const fade=frontFade.current;
-    if(photoVisible){
-      const tunnel=tunnelIds.get(frame.channelId)!;
-      if(fade.tunnel!==tunnel)fade.progress=0;
-      fade.tunnel=tunnel;fade.depth=frame.depthIndex;fade.channel=frame.channelId;
-    }
-    fade.progress=THREE.MathUtils.clamp(fade.progress+(photoVisible?1:-1)*dt/FIFTH_HOVER.transitionSeconds,0,1);
-    if((fade.progress>0&&fade.progress<1)||(current.current!==null&&leaveAge.current>0))invalidate();
-    material.uniforms.uSelectedTunnel.value=fade.progress>0?fade.tunnel:-1;
-    material.uniforms.uSelectedLocalDepth.value=fade.depth;
-    material.uniforms.uFrontBlend.value=THREE.MathUtils.smoothstep(fade.progress,0,1);
-    if(displayFrame&&image&&expanded.current){
-      imageMaterial.uniforms.uImage.value=image.texture;
-      imageMaterial.uniforms.uCover.value.set(...coverUV(image.aspect,displayFrame.width/displayFrame.height));
-      expanded.current.position.copy(displayFrame.position);
-      expanded.current.quaternion.copy(displayFrame.quaternion);
-      expanded.current.scale.set(displayFrame.width,displayFrame.height,1);
+    if(expanded.current){
+      expanded.current.visible=photoVisible;
+      if(frame&&image){
+        imageMaterial.uniforms.uImage.value=image.texture;
+        imageMaterial.uniforms.uCover.value.set(...coverUV(image.aspect,frame.width/frame.height));
+        expanded.current.position.copy(frame.position);
+        expanded.current.quaternion.copy(frame.quaternion);
+        expanded.current.scale.set(frame.width,frame.height,1);
+      }
     }
     if(state.click){state.click=false;
       if(frame?.destination&&(state.inside||state.keyboard))onInspect(frame.destination);
@@ -416,13 +385,13 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       imageSource:image?.src??null,
       channel:frame?.channelId??null,depthIndex:frame?.depthIndex??null,
       unfold:photoVisible?1:0,imageAspect:image?.aspect??null,imageScale:expanded.current?.scale.toArray()??null,
-      displayedIndex:photoVisible?displayFrame?.index??null:null,returning:false,reveal:photoVisible?1:0,pull:0,
+      displayedIndex:photoVisible?frame?.index??null:null,returning:false,reveal:photoVisible?1:0,pull:0,
       coverUV:imageMaterial.uniforms.uCover.value.toArray(),foregroundBlend:material.uniforms.uFrontBlend.value,
-      selectedTunnel:fade.channel,selectedLocalDepth:fade.depth,frontOpacity:FIFTH_HOVER.frontOpacity,
+      selectedTunnel:frame?.channelId??'',selectedLocalDepth:frame?.depthIndex??-1,frontOpacity:FIFTH_HOVER.frontOpacity,
       pickingPlanes:picker.planes.length,pickingArchiveId:frame?.destination?.entry.id??null,
-      fadedFrames:fade.progress>0?Math.max(0,fade.depth):0,
-      cardPosition:expanded.current?.position.toArray()??null,slotPosition:displayFrame?.position.toArray()??null,
-      slotSize:displayFrame?[displayFrame.width,displayFrame.height]:null,
+      fadedFrames:frame?.depthIndex??0,
+      cardPosition:expanded.current?.position.toArray()??null,slotPosition:frame?.position.toArray()??null,
+      slotSize:frame?[frame.width,frame.height]:null,
       destination:frame?.destination?.progress??null});
       root.current.style.cursor='default';}
   });
@@ -432,14 +401,18 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     <instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>
     <mesh ref={expanded} visible={false} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>
   </>;
-}
+});
 
 export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,onClose,onCovered}:{items:ArchiveDestination[]|null;archiveEntries:Case[];
   anchor:PortalAnchor|null;motion:MutableRefObject<Motion>;
   onClose:()=>void;onCovered:()=>void;onNavigate:(item:ArchiveDestination)=>void}){
   const wake=useRef<()=>void>(()=>{});
   const root=useRef<HTMLDivElement>(null),input=useRef<Input>({x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0});
-  const [active,setActive]=useState<ArchiveFrame|null>(null);
+  const leaveScene=useCallback(()=>{
+    input.current.inside=false;
+    input.current.revision++;
+    wake.current();
+  },[]);
   const [detail,setDetail]=useState<Case|null>(null);
   const [detailPhase,setDetailPhase]=useState<'opening'|'open'|'closing'>('opening');
   const detailRef=useRef(false);detailRef.current=!!detail;
@@ -466,7 +439,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     if(cached)show(cached);else loadFifthPreview(destination.entry).then(show).catch(()=>{});
   },[]);
   const showPreview=useCallback((frame:ArchiveFrame|null)=>{
-    setActive(frame);showArchivePreview(frame?.destination??null);
+    showArchivePreview(frame?.destination??null);
   },[showArchivePreview]);
   const [mode,setMode]=useState<'color'|'clue'>('color');
   const modeRef=useRef(mode);modeRef.current=mode;
@@ -500,7 +473,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     previousItems.current=items;
     transit.current={active:!anchor?.direct,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE};
     input.current={x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0};
-    setArrived(!!anchor?.direct);if(active)setActive(null);
+    setArrived(!!anchor?.direct);
     if(preview)setPreview(null);requestedPreview.current=null;
     if(previewSettingsOpen)setPreviewSettingsOpen(false);
   }
@@ -542,17 +515,17 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
   return <section ref={root} className={open?'fifth-archive-space'+(mode==='clue'?' is-clue'+(clueNight?' is-clue-night':''):'')+(detail?' has-detail':'')+(arrived?'':' is-in-transit'):'fifth-archive-prewarm'}
     style={!open?{clipPath:'none'}:arrived?undefined:{clipPath:initialPortalClip(anchor!)}}
     tabIndex={open?-1:undefined} aria-hidden={!open} aria-label="五维档案空间"
-    onPointerMove={event=>{
-      wake.current();
+    onPointerMoveCapture={event=>{
       if(transit.current.active||detailRef.current)return;
-      if(event.currentTarget.scrollTop>10||(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){input.current.inside=false;input.current.revision++;return;}
+      if(event.currentTarget.scrollTop>10||(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){leaveScene();return;}
       const r=event.currentTarget.getBoundingClientRect();const x=event.clientX-r.left,y=event.clientY-r.top;
-      if(Math.hypot(x-input.current.x,y-input.current.y)>.2||!input.current.inside)input.current.revision++;
+      if(x!==input.current.x||y!==input.current.y||!input.current.inside)input.current.revision++;
       input.current.x=x;input.current.y=y;input.current.inside=true;
-    }} onPointerLeave={()=>{wake.current();input.current.inside=false;input.current.revision++;}}
+      wake.current();
+    }} onPointerLeave={leaveScene}
     onClick={event=>{wake.current();if(!detailRef.current&&!transit.current.active&&event.currentTarget.scrollTop<10&&!(event.target as Element).closest('button,input,.fifth-preview-controls,.fifth-space-preview,.fifth-top-navigation,.clue-scale-controller,.clue-explorer')){
       const r=event.currentTarget.getBoundingClientRect();input.current.x=event.clientX-r.left;input.current.y=event.clientY-r.top;
-      input.current.click=true;
+      input.current.inside=true;input.current.revision++;input.current.click=true;
     }}}>
     {open&&<Canvas frameloop={arrived?'demand':'always'} onCreated={state=>{wake.current=()=>state.invalidate();}} camera={{position:[0,0,FIFTH_SPACE.cameraZ],fov:FIFTH_SPACE.fov,near:.1,far:FIFTH_SPACE.far}}
       dpr={[1,1.25]} gl={{antialias:true,powerPreference:'high-performance'}}>
@@ -564,11 +537,11 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     {open&&<>
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}
-      onInteract={()=>{input.current.inside=false;input.current.revision++;}}
+      onInteract={leaveScene}
       onChange={value=>{if(value!==clueScale){setReordering(true);setPinned(null);setKeywordHover(null);setUnresolvedOpen(false);setClueScale(value);}}}/>}
       mode={mode} busy={reordering} arrived={arrived}
       settingsOpen={previewSettingsOpen} onSettings={()=>setPreviewSettingsOpen(value=>!value)} onBack={onClose}
-      onInteract={()=>{input.current.inside=false;input.current.revision++;}}
+      onInteract={leaveScene}
       onMode={value=>{if(mode!==value){setReordering(true);setPinned(null);setKeywordHover(null);setMode(value);setPreviewSettingsOpen(false);}}}
     />
     <div className="fifth-secondary-controls">

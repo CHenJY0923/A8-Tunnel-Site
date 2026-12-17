@@ -4,10 +4,8 @@ import type { ArchiveFrame } from './fifth-layout';
 // avoids allocating and sorting ray hits for every pointer event.
 export function createColorFramePicker(frames: ArchiveFrame[]) {
   const channels = new Map<string, ArchiveFrame[]>();
-  const slots = new Map<number, ArchiveFrame>();
   for (const frame of frames) {
     if (!frame.destination) continue;
-    slots.set(frame.index, frame);
     const channel = channels.get(frame.channelId);
     if (channel) channel.push(frame);
     else channels.set(frame.channelId, [frame]);
@@ -15,10 +13,10 @@ export function createColorFramePicker(frames: ArchiveFrame[]) {
   for (const channel of channels.values()) channel.sort((a, b) => a.depthIndex - b.depthIndex);
 
   return {
-    pick(x: number, y: number, cameraZ: number, focal: number, currentChannel?: string): number | null {
+    pick(x: number, y: number, cameraZ: number, focal: number): number | null {
       let chosen: number | null = null;
       let nearestChannel = Infinity;
-      for (const [name, channel] of channels) {
+      for (const channel of channels.values()) {
         const near = channel[0];
         const far = channel[channel.length - 1];
         const nearScale = focal / (cameraZ - near.position.z);
@@ -34,7 +32,7 @@ export function createColorFramePicker(frames: ArchiveFrame[]) {
           const scale = focal / (cameraZ - frame.position.z);
           const dx = x - frame.position.x * scale;
           const dy = y - frame.position.y * scale;
-          if (Math.abs(dx) > frame.width * scale / 2 + 2 || Math.abs(dy) > frame.height * scale / 2 + 2) continue;
+          if (Math.abs(dx) > frame.width * scale / 2 || Math.abs(dy) > frame.height * scale / 2) continue;
           const along = Math.abs(dx * ux + dy * uy);
           if (along >= nearestDepth) continue;
           nearestDepth = along;
@@ -45,19 +43,12 @@ export function createColorFramePicker(frames: ArchiveFrame[]) {
         const dx = x - candidate.position.x * scale;
         const dy = y - candidate.position.y * scale;
         const separation = Math.hypot(dx / (candidate.width * scale), dy / (candidate.height * scale));
-        const score = separation - (name === currentChannel ? .055 : 0);
-        if (score < nearestChannel) {
+        if (separation < nearestChannel) {
           chosen = candidate.index;
-          nearestChannel = score;
+          nearestChannel = separation;
         }
       }
       return chosen;
-    },
-    next(current: number | null, target: number) {
-      const from = current === null ? undefined : slots.get(current);
-      const to = slots.get(target);
-      if (!from || !to || from.channelId !== to.channelId || from.depthIndex === to.depthIndex) return target;
-      return channels.get(from.channelId)?.[from.depthIndex + Math.sign(to.depthIndex - from.depthIndex)]?.index ?? target;
     },
   };
 }

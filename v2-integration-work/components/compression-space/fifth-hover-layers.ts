@@ -1,4 +1,4 @@
-export const FIFTH_HOVER={transitionSeconds:.12,frontOpacity:.15,leaveGraceSeconds:.025} as const;
+export const FIFTH_HOVER={frontOpacity:.15} as const;
 
 // Object-fit: cover in UV space. The mesh itself always keeps the exact slot
 // dimensions, transform and perspective; only the centred sampling changes.
