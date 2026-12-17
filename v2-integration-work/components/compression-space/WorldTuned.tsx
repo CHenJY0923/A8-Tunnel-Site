@@ -10,7 +10,7 @@ import { resizeViews, pointerRay, type Views } from './views-tuned';
 import { poseV1Cycle as pose, ringWindow, innerWallBack } from './v1-cycle-tuned';
 import { DEFAULT_TUNING, TUNING_LIMITS, type Tuning } from './tuning';
 import type { DotTuning } from './dot-tuning';
-import SceneReady from '../SceneReady';
+import {markTunnelSceneReady} from '../PageTransition';
 import ScaleSigns from './ScaleSigns';
 import {finiteSingleRange,finiteRowDepth,makeFiniteTail,clampFiniteMotion,type FiniteTrack} from './finite-single';
 import type {SingleTuning} from './single-tuning';
@@ -91,22 +91,20 @@ function shader(shared:Shared) {
 const flatPanel=new THREE.PlaneGeometry(1,1);
 flatPanel.computeBoundingSphere();
 
-function PanelBatch({children,complete}:{children:React.ReactElement[];complete:MutableRefObject<boolean>}){
-  const [limit,setLimit]=useState(24);
+function PanelBatch({children,preparing}:{children:React.ReactElement[];preparing:boolean}){
+  const [limit,setLimit]=useState(40);
   useEffect(()=>{
-    complete.current=limit>=children.length;
-    if(complete.current)return;
-    const frame=requestAnimationFrame(()=>setLimit(n=>n+48));
+    if(preparing||limit>=children.length)return;
+    const frame=requestAnimationFrame(()=>setLimit(n=>n+32));
     return ()=>cancelAnimationFrame(frame);
-  },[limit,children.length,complete]);
+  },[limit,children.length,preparing]);
   return <>{children.slice(0,limit)}</>;
 }
 
-function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress,horizontalPhase,denseOrigin,onAssetReady,onOpen,onIndex}: {
-  batch:{remaining:number;staged:WeakSet<THREE.Texture>};
+function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress,horizontalPhase,denseOrigin,onOpen,onIndex}: {
+  batch:{remaining:number;visible:number;staged:WeakSet<THREE.Texture>};
   track:Track|DenseTrack|FiniteTrack;rings:number;motion:MutableRefObject<Motion>;shared:Shared;views:Views;l:Layout;modeMix:MutableRefObject<number>;rightProgress:MutableRefObject<number>;horizontalPhase:MutableRefObject<number>;
   denseOrigin:number|null;
-  onAssetReady:(id:string)=>void;
   onOpen:(entry:Case,x:number,y:number)=>void;
   onIndex:(entry:Case,anchor:StripAnchor)=>void;
 }) {
@@ -134,14 +132,13 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     draftPictures(track.entry).then(maps=>{
       if(!live)return;
       currentMap.current=draft.current=maps;
-      onAssetReady(track.entry.id);
     });
     return ()=>{
       live=false;
       release.current?.();release.current=null;
       currentMap.current=draft.current=null;
     };
-  },[track.entry,onAssetReady]);
+  },[track.entry]);
   useEffect(()=>()=>{material.dispose();if(geometry!==flatPanel)geometry.dispose();},[material,geometry]);
   useFrame((_,delta)=>{
     if(!group.current || !face.current)return;
@@ -202,6 +199,7 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
       batch.remaining--;
       batch.staged.add(maps.color);
     }
+    batch.visible++;
     material.uniforms.uColor.value=maps.color;
     material.uniforms.uLabel.value=maps.label;
     const side=track.transfer?(p.x<0?-1:1):track.side;
@@ -476,7 +474,8 @@ function Dots({motion,l,shared,tuning,modeMix}:{motion:MutableRefObject<Motion>;
   </>;
 }
 
-export default function World({archive,motion,pane,views,tuning,dotTuning,singleTuning,tunnelMode,onOpen,onIndex,onAnomaly}:{archive:Archive;
+export default function World({archive,motion,pane,views,tuning,dotTuning,singleTuning,tunnelMode,onOpen,onIndex,onAnomaly,preparing=false}:{archive:Archive;
+  preparing?:boolean;
   motion:MutableRefObject<Motion>;pane:RefObject<HTMLElement|null>;
   views:Views;tuning:Tuning;dotTuning:DotTuning;tunnelMode:'dual'|'single';
   singleTuning:SingleTuning;
@@ -563,15 +562,10 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     onAnomaly(archiveDestinations(tunnelMode==='single'?[...plan.tracks,...densePlan,...finiteTail]:plan.tracks,
       l,denseOrigin,tunnelMode,motion.current.progress,rightProgress.current),anchor);
   };
-  // Each mesh updates its own texture. Re-render the whole gallery just once
-  // when the last required preview has landed, not on every image decode.
-  const resolvedAssets=useRef(new Set<string>());
-  // Spread initial WebGL uploads across frames. Nearest rows go first.
-  const mounted=useRef(false);
-  const batch=useMemo(()=>({remaining:0,staged:new WeakSet<THREE.Texture>()}),[]);
-  useFrame(()=>{batch.remaining=16;},-1);
-  const [sceneReady,setSceneReady]=useState(false);
-  const assetReady=useCallback((id:string)=>{resolvedAssets.current.add(id);},[]);
+  // Reveal the first rendered rows while distant strips continue to load.
+  const firstViewReady=useRef(false);
+  const batch=useMemo(()=>({remaining:0,visible:0,staged:new WeakSet<THREE.Texture>()}),[]);
+  useFrame(()=>{batch.remaining=16;batch.visible=0;},-1);
 
   const hoverRay=useMemo(()=>new THREE.Raycaster(),[]);
   motion.current.activateAnomaly=(siteId,clientX,clientY)=>{
@@ -609,7 +603,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     state.singleOrigin=denseOrigin;
     if(finiteBounds)clampFiniteMotion(state,finiteBounds);
     if(!state.paused&&!state.mapDragging) {
-      if(sceneReady&&!state.dragging&&!state.seekHold) {
+      if(firstViewReady.current&&!state.dragging&&!state.seekHold) {
         // Advance the shared world progress at a frame-rate-independent speed.
         // Its existing mirrored lanes move left inward and right outward.
         // Keep the established 1.18 reference motion unchanged. Above that
@@ -712,7 +706,6 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   // Scissor only divides the two observation windows; ordinary depth testing
   // still handles the photos, compressed solids and their mutual occlusion.
   useFrame(()=>{
-    if(!sceneReady&&mounted.current&&batch.remaining>0&&panels.every(track=>resolvedAssets.current.has(track.entry.id)))setSceneReady(true);
     // Pick against this frame's actual geometry, after all mesh transforms.
     // The same CSS-coordinate camera/ray mapping is used for hover and click.
     const state=motion.current;
@@ -780,6 +773,10 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
       gl.render(scene,c);
     }
     gl.setScissorTest(false);gl.setViewport(0,0,size.width,size.height);gl.autoClear=autoClear;
+    if(!firstViewReady.current&&batch.visible>=Math.min(8,panels.length)){
+      firstViewReady.current=true;
+      markTunnelSceneReady();
+    }
     // Cache one restored main-tunnel frame after the portal fills the screen.
     // Exiting the archive therefore returns to the exact original camera.
     if(state.spaceOpen&&state.entryFlight&&state.entryFlight.progress>=1)state.entryFlight=undefined;
@@ -790,11 +787,10 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     <ScaleSigns motion={motion} l={l} modeMix={modeMix} origin={denseOrigin}/>
     {sites.map(site=><WallAnomaly key={site.id} site={site} motion={motion} l={l} modeMix={modeMix} views={views}
       origin={denseOrigin} rightProgress={rightProgress} onEnter={enterAnomaly}/>)}
-    <PanelBatch complete={mounted}>{panels.map(track=>
+    <PanelBatch preparing={preparing}>{panels.map(track=>
       <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index}
         track={track} rings={plan.rings} motion={motion} shared={shared} views={views} l={l} modeMix={modeMix}
         rightProgress={rightProgress} denseOrigin={denseOrigin} horizontalPhase={horizontalPhase}
-        onAssetReady={assetReady} onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch>
-    <SceneReady ready={sceneReady} movingScene/>
+        onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch>
   </>;
 }

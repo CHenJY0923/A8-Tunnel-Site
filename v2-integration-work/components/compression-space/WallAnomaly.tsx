@@ -65,15 +65,16 @@ void main(){
   float r=length(n.xy-drift*n.z);
   float phase=r+.055*sin(t*1.5-4.*r);
   // Repeating bands move from the opening to the outer rim without hover.
-  float wave=.5+.5*cos(18.5*r-1.65*uTime+uSeed);
-  float ripple=.5+.5*cos(18.5*r-1.65*uTime+uSeed-1.3);
+  float flow=18.5*r-2.55*uTime+uSeed;
+  float wave=.5+.5*cos(flow);
+  float ripple=.5+.5*cos(flow-1.3);
   vec3 c=mix(uCore,uInner,smoothstep(.19,.53,phase));
   c=mix(c,uBand,smoothstep(.48,.67,phase));
   c=mix(c,uEdge,smoothstep(.75,.94,phase));
   float silk=exp(-pow(abs(phase-.615)*22.,2.));
   c=mix(c,vec3(1.,.95,.83),silk*.52);
-  c=mix(c,uInner,.34*smoothstep(.45,.86,wave)*smoothstep(.13,.43,r));
-  c=mix(c,uBand,.42*smoothstep(.50,.96,ripple)*smoothstep(.16,.55,r));
+  c=mix(c,uInner,.43*smoothstep(.45,.86,wave)*smoothstep(.13,.43,r));
+  c=mix(c,uBand,.52*smoothstep(.50,.96,ripple)*smoothstep(.16,.55,r));
   float rim=pow(1.-abs(n.z),1.7);
   float pulse=.5+.5*sin(2.5*t-6.*r);
   c+=uInner*(.14+.10*pulse)+uBand*(.22*silk);

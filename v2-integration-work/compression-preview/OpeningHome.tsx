@@ -8,14 +8,18 @@ const Home=lazy(loadHome);
 
 export default function OpeningHome({archive}: {archive:Parameters<typeof import('../components/compression-space/TunnelCompressionHomeTuned').default>[0]['archive']}){
  const [resuming] = useState(() => !!readTunnelReturn());
+ const [loadScene, setLoadScene] = useState(resuming);
  useEffect(() => {
    if (resuming) return;
    delete document.documentElement.dataset.pageTransition;
-   void loadHome().catch(() => {});
-   // Only fetch the small shared pack. Keep both 3D contexts off the intro.
-   void warmFifthPreviews(archive.entries, 3);
+   let live = true;
+   let frame = 0;
+   const entrance = archive.entries.filter(entry => entry.category === 'E1');
+   void Promise.all([loadHome(), warmFifthPreviews(entrance, 8)]).then(() => {
+     if (live) frame = requestAnimationFrame(() => startTransition(() => setLoadScene(true)));
+   }).catch(() => {});
+   return () => { live = false; cancelAnimationFrame(frame); };
  }, [archive, resuming]);
- const [loadScene, setLoadScene] = useState(resuming);
 
  const [opening, setOpening] = useState(!resuming);
  const [ready, setReady] = useState(false);

@@ -9,6 +9,8 @@ import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
 import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
 import './search-controls.css';
 import ArchiveDetailContent from './ArchiveDetailContent';
+import ArchiveDetailImage from './ArchiveDetailImage';
+import { archiveDisplayTitle } from './archive-display-title';
 import { CaseLinks, buildRelations, type CaseRelations } from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
 
@@ -621,6 +623,8 @@ function ImageArchivePlane({
       material.uniforms.uFade.value = THREE.MathUtils.lerp(material.uniforms.uFade.value, 1, material.uniforms.uSaturation.value);
     }
     material.depthTest = !keepSelectedOnTop;
+    // The full-bleed detail owns the artwork once the camera has settled.
+    if(mesh&&selected&&state==='detail')mesh.visible=false;
   });
 
   return (
@@ -1211,9 +1215,13 @@ function FilterGroup({
 }
 
 function SearchDetailPanel({ entry, state, onClose }: { entry: Entry; state: InteractionState; onClose: () => void }) {
+  const title=archiveDisplayTitle(entry.title);
   return (
     <div className={`search-focus-layer is-${state}`}>
-      <aside className="search-focus-detail" role="dialog" aria-modal="true" aria-label={entry.title}>
+      {entry.image&&<figure className="search-focus-image">
+        <ArchiveDetailImage key={entry.id+entry.image} entry={entry} title={title} />
+      </figure>}
+      <aside className="search-focus-detail" role="dialog" aria-modal="true" aria-label={title}>
         <button className="search-detail-close" type="button" aria-label="关闭详情" onClick={onClose}>×</button>
         <div className="search-detail-copy">
           <ArchiveDetailContent entry={entry} variant="search" />

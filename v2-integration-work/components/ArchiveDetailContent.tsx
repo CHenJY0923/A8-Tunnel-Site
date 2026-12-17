@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import './archive-detail-content.css';
+import { archiveDisplayTitle } from './archive-display-title';
 
 type DetailEntry = {
   id: string;
@@ -46,7 +47,7 @@ export default function ArchiveDetailContent({ entry, variant }: {
   return <div className="case-detail-content">
     <div className={reveal} style={step(0)}>
       <span className="case-detail-eyebrow" lang="en">TUNNEL ARCHIVE / ENTRY</span>
-      <h2 className={search ? undefined : 'archive-detail-id'}>{entry.title}</h2>
+      <h2 className={search ? undefined : 'archive-detail-id'}>{archiveDisplayTitle(entry.title)}</h2>
     </div>
     <dl className={search ? undefined : 'archive-detail-facts'}>
       {fields.map(([label, value], index) => <div className={reveal} style={step(index + 1)} key={label}>

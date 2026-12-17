@@ -1,10 +1,13 @@
 import type {Case as ArchiveCase} from './model-tuned';
 type Case=Pick<ArchiveCase,'id'|'image'>;
 import packUrl from './color-previews.bin?url';
+import entrancePackUrl from './entrance-previews.bin?url';
 
 export type FifthPreview={src:string;image:HTMLImageElement;aspect:number};
 const key=(entry:Case)=>entry.id+'|'+entry.image;
 const tunnelImages=new Map<string,Promise<FifthPreview>>();
+const tunnelReady=new Map<string,FifthPreview>();
+export const cachedTunnelPreview=(entry:Case)=>tunnelReady.get(key(entry));
 const ready=new Map<string,FifthPreview>();
 const pending=new Map<string,Promise<FifthPreview>>();
 export const cachedFifthPreview=(entry:Case)=>ready.get(key(entry));
@@ -16,24 +19,32 @@ function decode(src:string):Promise<FifthPreview>{
   return image.decode().then(()=>({src,image,aspect:image.naturalWidth/image.naturalHeight}));
 }
 
+export function tunnelPreviewUrl(entry:Case){
+  return entry.image.includes('/images/catalogue/')
+    ?entry.image.replace('/images/catalogue/','/images/tunnel-preview/').replace(/\.[^/.]+$/,'.webp')
+    :entry.image;
+}
+
 export function loadTunnelPreview(entry:Case){
   const id=key(entry);
   const found=tunnelImages.get(id);
   if(found){tunnelImages.delete(id);tunnelImages.set(id,found);return found;}
-  const preview=entry.image.includes('/images/catalogue/')
-    ?entry.image.replace('/images/catalogue/','/images/tunnel-preview/').replace(/\.[^/.]+$/,'.webp')
-    :entry.image;
-  const request=decode(preview).catch(()=>decode(entry.image));
+  const preview=tunnelPreviewUrl(entry);
+  const request=decode(preview).catch(()=>preview===entry.image ? Promise.reject(new Error('Image unavailable')) : decode(entry.image))
+    .then(resource=>{if(tunnelImages.get(id)===request)tunnelReady.set(id,resource);return resource;});
   tunnelImages.set(id,request);
-  if(tunnelImages.size>32)tunnelImages.delete(tunnelImages.keys().next().value!);
-  request.catch(()=>tunnelImages.delete(id));
+  if(tunnelImages.size>32){
+    const oldest=tunnelImages.keys().next().value!;
+    tunnelImages.delete(oldest);tunnelReady.delete(oldest);
+  }
+  request.catch(()=>{if(tunnelImages.get(id)===request)tunnelImages.delete(id);});
   return request;
 }
 
 // One UTF-8 JSON line indexes the concatenated WebP images by case ID.
 // Byte ranges are relative to the first byte following the newline.
-async function readPack(){
-  const response=await fetch(packUrl);
+async function readPack(url:string){
+  const response=await fetch(url);
   if(!response.ok)throw new Error('Preview pack unavailable');
   const bytes=new Uint8Array(await response.arrayBuffer());
   const end=bytes.indexOf(10);
@@ -47,7 +58,14 @@ async function readPack(){
 }
 let pack:Promise<Map<string,string>>|undefined;
 export function preloadColorPack(){
-  return pack??=readPack().catch(()=>new Map<string,string>());
+  return pack??=readPack(packUrl).catch(()=>new Map<string,string>());
+}
+
+let entrancePack:Promise<Map<string,string>>|undefined;
+function previewUrl(entry:Case){
+  if(!entry.id.startsWith('E1-'))return preloadColorPack().then(urls=>urls.get(entry.id));
+  return (entrancePack??=readPack(entrancePackUrl).catch(()=>new Map<string,string>()))
+    .then(urls=>urls.get(entry.id));
 }
 
 export function loadFifthPreview(entry:Case):Promise<FifthPreview>{
@@ -55,8 +73,7 @@ export function loadFifthPreview(entry:Case):Promise<FifthPreview>{
   if(cached)return Promise.resolve(cached);
   const found=pending.get(id);
   if(found)return found;
-  const request=preloadColorPack().then(urls=>{
-    const url=urls.get(entry.id);
+  const request=previewUrl(entry).then(url=>{
     return url?decode(url).catch(()=>loadTunnelPreview(entry)):loadTunnelPreview(entry);
   }).then(value=>{
     ready.set(id,value);

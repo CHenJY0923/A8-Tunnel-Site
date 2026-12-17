@@ -3,6 +3,8 @@ import {useEffect} from 'react';
 import type {CSSProperties, AnimationEvent as ReactAnimationEvent} from 'react';
 import type {Case} from './model';
 import ArchiveDetailContent from '../ArchiveDetailContent';
+import ArchiveDetailImage from '../ArchiveDetailImage';
+import { archiveDisplayTitle } from '../archive-display-title';
 
 type Entry = Pick<Case, 'id' | 'title' | 'category' | 'categoryLabel' | 'description' | 'year' | 'image' | 'tags' | 'author' | 'catalogueNumber'> & { medium?: string; tunnelType?: string; tunnelTypes?: string[]; reference?: string };
 type DetailPhase = 'opening'|'open'|'closing';
@@ -68,6 +70,7 @@ export function ArchiveDetailCard({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
+  const title = archiveDisplayTitle(entry.title);
   const cardStyle = {
     '--archive-origin-x': `${origin.x}px`,
     '--archive-origin-y': `${origin.y}px`,
@@ -85,13 +88,12 @@ export function ArchiveDetailCard({
         style={cardStyle}
         role="dialog"
         aria-modal="true"
-        aria-label={`${entry.title} 档案资料`}
+        aria-label={`${title} 档案资料`}
         onAnimationEnd={onAnimationEnd}
       >
         <figure className="archive-detail-visual">
           {entry.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={entry.image} alt={entry.title} loading="eager" />
+            <ArchiveDetailImage key={entry.id+entry.image} entry={entry} title={title} />
           ) : (
             <span className="archive-image-missing" aria-hidden="true" />
           )}

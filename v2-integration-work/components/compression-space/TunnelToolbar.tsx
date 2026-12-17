@@ -1,8 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {Map,Sun,Moon,Grid,Search,Plus} from 'lucide-react';
+import {Map,Sun,Moon,Plus} from 'lucide-react';
 import TunnelAmbience from '../TunnelAmbience';
 import './toolbar.css';
-import './archive-navigation-label.css';
 
 function PassageIcon({dual}:{dual:boolean}){
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -13,7 +12,7 @@ function PassageIcon({dual}:{dual:boolean}){
 }
 
 type Props={dark:boolean;single:boolean;mapOpen:boolean;busy:boolean;map:ReactNode;
-  onMap:()=>void;onLight:()=>void;onMode:()=>void;onEnter:()=>void};
+  onMap:()=>void;onLight:()=>void;onMode:()=>void};
 export default function TunnelToolbar(p:Props){
   const [peek,setExpanded]=useState(false);
   const [pinned,setPinned]=useState(false);
@@ -59,12 +58,6 @@ export default function TunnelToolbar(p:Props){
     <TunnelAmbience toolbar/>
     <button type="button" className="tunnel-tool tunnel-labelled-tool tunnel-mode-tool" data-tool-label="单/双隧道" aria-label={modeLabel} title={modeLabel}
       disabled={p.busy} onClick={p.onMode}><PassageIcon dual={!p.single}/></button>
-    <a className="tunnel-tool tunnel-labelled-tool" data-tool-label="检索" href="/A8-Tunnel-Site/search" aria-label="档案检索" title="档案检索"><Search aria-hidden="true"/></a>
-    <button type="button" className="tunnel-tool tunnel-search-entry" aria-label="五维空间：进入档案检索"
-      title="进入档案检索" disabled={p.busy} onClick={p.onEnter}>
-      <span className="tunnel-search-label archive-navigation-label">五维空间</span>
-      <span className="tunnel-search-symbol" aria-hidden="true"><Grid/><Search/></span>
-    </button>
     </div>
   </aside>;
 }

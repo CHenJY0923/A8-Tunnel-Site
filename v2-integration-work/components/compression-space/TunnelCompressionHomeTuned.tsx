@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { Grid, Search } from 'lucide-react';
 import TunnelToolbar from './TunnelToolbar';
 import World, { type Motion } from './WorldTuned';
 import { SPACE, type Archive, type Case } from './model-tuned';
@@ -168,7 +169,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     const el=pane.current;if(!el)return;
     motion.current.pointerX=el.clientWidth/4;motion.current.pointerY=el.clientHeight/2;
     const wheel=(e:WheelEvent)=>{if(motion.current.mapDragging){e.preventDefault();return;}
-      if(motion.current.paused||(e.target as Element).closest('.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer'))return;e.preventDefault();
+      if(motion.current.paused||(e.target as Element).closest('.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;e.preventDefault();
       motion.current.seekHold=false;
       const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
       motion.current.target+=Math.sign(delta)*Math.min(Math.abs(delta),160)*SPACE.wheelScale;
@@ -226,7 +227,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     <div className="tunnel-layout">
       <section ref={pane} className={'tunnel-pane compression-space-pane'+(showMiniMap?' has-mini-map':'')} aria-label={tunnelMode==='dual'?'三维双隧道压缩空间':'三维单隧道档案空间'}
         onPointerDownCapture={e=>{
-          if(motion.current.paused||motion.current.mapDragging||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer'))return;
+          if(motion.current.paused||motion.current.mapDragging||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;
           gesture.current={down:true,pointerId:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY};motion.current.dragging=false;
         }}
         onPointerMoveCapture={e=>{
@@ -261,13 +262,21 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
           frameloop={tunnelCovered?'never':standby||detailPhase==='open'&&!!selected||indexPhase==='open'?'demand':'always'}
           dpr={[1,1.2]} gl={{antialias:true,stencil:true,powerPreference:'high-performance'}}>
           <World archive={archive} motion={motion} pane={pane} views={views} tunnelMode={tunnelMode}
-            tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
+            tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} preparing={opening} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
         </Canvas>
         {panelOpen&&<TuningPanel value={tuning} onChange={(key,value)=>setTuning(previous=>({...previous,[key]:value}))}/>}
         {singlePanelOpen&&<SingleTuningPanel value={singleTuning}
           onChange={(key,value)=>setSingleTuning(previous=>({...previous,[key]:value}))}/>}
         {dotPanelOpen&&<DotTuningPanel value={dotTuning}
           onChange={(key,value)=>setDotTuning(previous=>({...previous,[key]:value}))}/>}
+        <nav className="tunnel-primary-nav" aria-label="档案页面">
+          <a href="/A8-Tunnel-Site/search" aria-label="档案检索"><Search aria-hidden="true"/><span>检索</span></a>
+          <button type="button" className="tunnel-search-entry" disabled={modeChanging||indexPhase!=='closed'||!!selected}
+            onClick={()=>motion.current.openArchiveSpace?.({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
+              width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight})}>
+            <Grid aria-hidden="true"/><span>五维空间</span>
+          </button>
+        </nav>
         <TunnelToolbar dark={dark} single={tunnelMode==='single'} mapOpen={showMiniMap}
           busy={modeChanging||indexPhase!=='closed'||!!selected}
           map={canShowMiniMap?<TunnelMiniMap motion={motion} sites={mapSites}/>:null}
@@ -276,11 +285,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
             else setMiniMapOpen(value=>!value);
           }}
           onLight={()=>setDark(value=>!value)}
-          onMode={()=>{motion.current.seekHold=false;setModeChanging(true);setTunnelMode(mode=>mode==='dual'?'single':'dual');}}
-          onEnter={()=>{
-            motion.current.openArchiveSpace?.({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
-              width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight});
-          }}/>
+          onMode={()=>{motion.current.seekHold=false;setModeChanging(true);setTunnelMode(mode=>mode==='dual'?'single':'dual');}}/>
         <p className="tunnel-interaction-hint">{tunnelMode==='single'||SPACE.cameraRotationEnabled?'按住左键拖动视角 / 滚轮前进 / 点击档案':'滚轮前进 / 点击档案'}</p>
         <div className="entry-total"><strong>{archive.entries.length}</strong> ENTRIES<br/>IN THIS TUNNEL</div>
         <div className="compression-space-accessibility">
