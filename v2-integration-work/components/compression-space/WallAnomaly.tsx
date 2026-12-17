@@ -10,18 +10,23 @@ import {anomalyWorldPose} from './world-anchors';
 export const WALL_ANOMALY={height:.95,wallRecess:0,planeSize:1.4,wallTilt:0};
 const flatVertex=`varying vec2 vUv;varying vec3 vLocal;
 void main(){vUv=uv;vLocal=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const haloFragment=`uniform float uTime,uHover;varying vec2 vUv;
+const haloFragment=`uniform float uTime,uHover,uDay,uSeed;
+uniform vec3 uInner,uEdge,uBand;
+varying vec2 vUv;
 void main(){
- vec2 p=(vUv-.5)*2.;float r=length(p),a=atan(p.y,p.x);
- float uneven=1.+.004*sin(a*17.+uTime*.25)+.003*sin(a*31.-uTime*.1);
- float ring=exp(-pow(abs(r-.345*uneven)/.013,2.));
- float bloom=exp(-pow(abs(r-.35)/.068,2.));
- float upper=.72+.4*smoothstep(-.3,.3,p.y);
- float alpha=(ring*.47+bloom*.17)*upper*(1.+uHover*.2);
- vec3 colour=mix(vec3(.92,.48,.88),vec3(1.,.96,.83),ring);
- gl_FragColor=vec4(colour,clamp(alpha,0.,1.));
+  vec2 p=(vUv-.5)*2.;
+  float r=length(p), a=atan(p.y,p.x);
+  float breath=.5+.5*sin(uTime*1.65+uSeed);
+  float d=max(0.,r-.318);
+  float glow=exp(-d*(7.8-1.6*breath));
+  float arc=exp(-abs(r-.326)*55.);
+  float alpha=(.66*glow+.36*arc)*(.95+.15*sin(a*3.+uTime))*(1.+.28*uHover);
+  vec3 tint=mix(uInner,uEdge,.5+.5*cos(a*2.-uTime*.65));
+  tint=mix(tint,uBand,glow*.48);
+  tint=mix(tint,tint*.73,uDay);
+  gl_FragColor=vec4(tint,clamp(alpha*(1.-smoothstep(.7,1.,r)),0.,1.));
 }`;
-const diskFragment=`uniform float uTime,uHover;varying vec3 vLocal;
+const diskFragment=`uniform float uTime,uHover,uDay;uniform vec3 uInner,uBand,uEdge;varying vec3 vLocal;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
@@ -33,9 +38,12 @@ void main(){
  float bands=.58+.21*sin(r*365.+turbulence*7.-uTime*.25)+.13*sin(r*719.+turbulence*11.);
  float hot=pow(1.-r,.8),doppler=.72+.38*(.5+.5*sin(angle+.7));
  float fade=smoothstep(.225,.242,radius)*(1.-smoothstep(.56,.7,radius));
- vec3 colour=mix(vec3(.97,.5,.81),vec3(1.65,1.54,1.21),hot);
- colour*=bands*doppler*(.9+uHover*.15);
- gl_FragColor=vec4(colour,fade*(.6+.35*turbulence));
+ float ribbon=.5+.5*cos(r*36.+turbulence*2.-uTime*.5);
+ vec3 fire=mix(uInner,uBand,.44+.45*ribbon);
+ vec3 night=mix(fire,vec3(1.,.98,.9),hot*.8+.17*ribbon);
+ vec3 day=mix(vec3(.17,.065,.32),mix(uInner,uEdge,ribbon)*.78,ribbon*.83);
+ vec3 colour=mix(night,day,uDay)*(.82+.33*bands+.1*uHover);
+ gl_FragColor=vec4(colour,clamp(fade*(.58+.28*turbulence+.24*ribbon)*doppler,0.,1.));
 }`;
 const sphereVertex=`varying vec3 vNormal;
 void main(){vNormal=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -61,8 +69,11 @@ void main(){
   c=mix(c,uEdge,smoothstep(.75,.94,phase));
   float silk=exp(-pow(abs(phase-.615)*22.,2.));
   c=mix(c,vec3(1.,.95,.83),silk*.52);
-  float light=.82+.18*max(0.,dot(n,normalize(vec3(-.4,.55,.95))));
-  gl_FragColor=vec4(c*light,1.);
+  float rim=pow(1.-abs(n.z),1.7);
+  float pulse=.5+.5*sin(2.5*t-6.*r);
+  c+=uInner*(.14+.10*pulse)+uBand*(.22*silk);
+  c=mix(c,vec3(1.,.995,.92),.86*rim+.16*pulse*smoothstep(.56,.95,r));
+  gl_FragColor=vec4(c,1.);
 }`;
 
 type Props={motion:MutableRefObject<Motion>;l:Layout;modeMix:MutableRefObject<number>;views:Views;
@@ -75,12 +86,12 @@ export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}
  const [scale,core,inner,band,edge]=planets[index%planets.length];
  const materials=useMemo(()=>{
   const tint=(hex:string)=>({value:new THREE.Color(hex).convertLinearToSRGB()});
-  const uniforms={uTime:{value:0},uHover:{value:0},uSeed:{value:index*1.7},
+  const uniforms={uDay:{value:motion.current.dark?0:1},uTime:{value:0},uHover:{value:0},uSeed:{value:index*1.7},
     uCore:tint(core),uInner:tint(inner),uBand:tint(band),uEdge:tint(edge)};
   const halo=new THREE.ShaderMaterial({vertexShader:flatVertex,fragmentShader:haloFragment,uniforms,
-   transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+   transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,toneMapped:false,blending:THREE.NormalBlending});
   const disk=new THREE.ShaderMaterial({vertexShader:flatVertex,fragmentShader:diskFragment,uniforms,
-   transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+   transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,toneMapped:false,blending:THREE.NormalBlending});
   const sphere=new THREE.ShaderMaterial({vertexShader:sphereVertex,fragmentShader:sphereFragment,uniforms,depthWrite:true,toneMapped:false});
   const hit=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
   return {halo,disk,sphere,hit,uniforms};
@@ -95,6 +106,7 @@ export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}
   root.current.visible=mix>.96&&-pose.z>.4&&-pose.z<l.farDepth;
   amount.current=THREE.MathUtils.damp(amount.current,hover.current&&!motion.current.dragging?1:0,9,dt);
   root.current.scale.setScalar(scale*(1+amount.current*.1));
+  materials.uniforms.uDay.value=THREE.MathUtils.damp(materials.uniforms.uDay.value,motion.current.dark?0:1,12,dt);
   materials.uniforms.uTime.value=elapsed.current;materials.uniforms.uHover.value=amount.current;
   root.current.userData.anomalyState={kind:'volumetric-black-hole',id:site.id,absoluteDepth:site.absolute,renderDepth:-pose.z,
    facing:'viewer',anchored:true,hover:amount.current,scale:root.current.scale.x,
@@ -109,7 +121,7 @@ export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}
    <sphereGeometry args={[.225,48,32]}/>
   </mesh>
   <group rotation-z={.42} onUpdate={layer}>
-   <mesh material={materials.disk} rotation-x={1.25} onUpdate={layer} raycast={ignore}>
+   <mesh material={materials.disk} rotation-x={1.19} onUpdate={layer} raycast={ignore}>
     <ringGeometry args={[.225,.7,160,4]}/>
    </mesh>
   </group>

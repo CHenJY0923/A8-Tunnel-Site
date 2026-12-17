@@ -5,9 +5,9 @@ export type TransitState={active:boolean;elapsed:number;stage:'entering'|'accele
 
 // World units / seconds. Smooth velocity interpolation gives continuous
 // acceleration at every stage and an exact zero-speed, zero-acceleration stop.
-export const TIME_TUNNEL={duration:3,gateDistance:18,ringSpacing:2.65,lastRingZ:25,
+export const TIME_TUNNEL={duration:1.2,gateDistance:8,ringSpacing:2.65,lastRingZ:25,
   width:7.8,height:5.2,trailSeconds:.007,
-  speedKnots:[[0,0],[.45,50],[1.05,260],[1.55,245],[2,55],[2.55,12],[3,0]],
+  speedKnots:[[0,0],[.18,50],[.42,260],[.62,245],[.80,55],[1.02,12],[1.2,0]],
   colors:['#fff200','#fff200','#7e42ff','#345cff','#20ded6','#c2fff1']} as const;
 export const ease=(value:number)=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
 export function travelAt(seconds:number){
@@ -21,7 +21,7 @@ export function travelAt(seconds:number){
     if(t>=a&&t<=b)speed=va+(vb-va)*ease(u);
   }
   if(t===TIME_TUNNEL.duration)speed=0;
-  const stage=t<.45?'entering':t<1.55?'accelerating':t<2.55?'unfolding':t<TIME_TUNNEL.duration?'arriving':'ready';
+  const stage=t<.18?'entering':t<.62?'accelerating':t<1.02?'unfolding':t<TIME_TUNNEL.duration?'arriving':'ready';
   return {distance,speed,stage,progress:t/TIME_TUNNEL.duration};
 }
 export const TRAVEL_DISTANCE=travelAt(TIME_TUNNEL.duration).distance;

@@ -42,7 +42,7 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
     if(warmFrames.current++>=2){
       const now=performance.now();
       if(!startedAt.current)startedAt.current=now;
-      elapsedClock.current=(now-startedAt.current)/1250*TIME_TUNNEL.duration;
+      elapsedClock.current=(now-startedAt.current)/1000;
       const sample=timing.current;
       sample.frames++;sample.totalMs+=dt*1000;sample.maxMs=Math.max(sample.maxMs,dt*1000);
       if(dt>.05)sample.slowFrames++;
@@ -56,7 +56,7 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
     const gateH=Math.max(26,anchor.height)*size.height/anchor.viewportHeight/focal*TIME_TUNNEL.gateDistance;
     const gateZ=ringZ[0],toGate=Math.min(1,p.distance/TIME_TUNNEL.gateDistance);
     const axis=ease((z-FIFTH_SPACE.cameraZ)/(gateZ-FIFTH_SPACE.cameraZ));
-    const warp=ease((elapsed-.5)/.8)*(1-ease((elapsed-1.95)/.8));
+    const warp=ease((elapsed-.2)/.32)*(1-ease((elapsed-.78)/.32));
     camera.position.set(p.distance<TIME_TUNNEL.gateDistance?gateX*ease(toGate):gateX*axis,
       p.distance<TIME_TUNNEL.gateDistance?gateY*ease(toGate):gateY*axis,z);
     camera.position.x+=warp*.045*Math.sin(elapsed*1.8);

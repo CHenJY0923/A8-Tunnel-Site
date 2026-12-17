@@ -4,8 +4,9 @@
 .tunnel-toolbar-drawer.is-expanded::before{content:'';position:absolute;inset:0 0 0 auto;width:78px;pointer-events:auto}
 .tunnel-toolbar-trigger{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid var(--tool-line);border-radius:0;background:var(--tool-bg);color:var(--tool-ink);cursor:pointer;pointer-events:auto;touch-action:manipulation}
 .tunnel-toolbar-trigger svg{width:20px;height:20px;stroke-width:1.5;transition:transform .22s ease}
-.is-expanded .tunnel-toolbar-trigger svg{transform:rotate(45deg)}
-.tunnel-toolbar-trigger:hover,.tunnel-toolbar-trigger:focus-visible{border-color:var(--accent-orange);color:var(--accent-orange)}
+.tunnel-toolbar-trigger[aria-pressed=true] svg{transform:rotate(45deg)}
+.tunnel-toolbar-trigger[aria-pressed=true]{background:#fff200;color:#191919;border-color:#fff200}
+.tunnel-toolbar-trigger[aria-pressed=false]:hover,.tunnel-toolbar-trigger[aria-pressed=false]:focus-visible{border-color:var(--accent-orange);color:var(--accent-orange)}
 .tunnel-toolbar-trigger:focus-visible{outline:1px solid var(--accent-orange);outline-offset:-4px}
 .tunnel-toolbar{position:absolute;top:76px;right:max(16px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:8px;width:min(286px,calc(100vw - 32px));max-height:calc(100dvh - 92px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding-left:8px}
 .tunnel-toolbar-panel{opacity:0;visibility:hidden;transform:translateX(24px);pointer-events:none;transition:transform .24s ease,opacity .2s ease,visibility 0s linear .24s}

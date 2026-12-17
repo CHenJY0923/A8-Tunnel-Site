@@ -15,9 +15,9 @@ type ColorStop = [offset: number, color: string];
 type Ripple = { x: number; y: number; radius: number; strength: number };
 
 function createOpeningGrain(ctx: CanvasRenderingContext2D) {
-  const tile = document.createElement('canvas');
+  const tile = typeof document === 'undefined' ? new OffscreenCanvas(192,192) : document.createElement('canvas');
   tile.width = tile.height = 192;
-  const grain = tile.getContext('2d');
+  const grain = tile.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!grain) return null;
 
   const pixels = grain.createImageData(tile.width, tile.height);
@@ -96,20 +96,21 @@ function createDistortionPainter() {
 
 export function createOpeningRenderer(ctx: CanvasRenderingContext2D) {
   const grain = createOpeningGrain(ctx);
-  const paintDistortion = createDistortionPainter();
+  const paintDistortion = typeof document === 'undefined' ? undefined : createDistortionPainter();
 
-  return (width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0) => {
-    drawOpeningGradient(ctx, grain, paintDistortion, width, height, travel, hue, reveal, ripple, dim);
+  return (width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0, flight = 0) => {
+    drawOpeningGradient(ctx, grain, paintDistortion, width, height, travel, hue, reveal, ripple, dim, flight);
   };
 }
 
 function drawOpeningGradient(
   ctx: CanvasRenderingContext2D, grain: CanvasPattern | null,
   paintDistortion: ReturnType<typeof createDistortionPainter>,
-  width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0,
+  width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0, flight = 0,
 ) {
   const x = width / 2;
-  const y = height;
+  const rise=Math.min(1,flight/.75);
+  const y = height*(1-.5*rise*rise*(3-2*rise));
   const shortSide = Math.min(width, height);
   const reach = Math.hypot(x, y);
   // Geometric spacing makes the far bands narrower. Wrapping by one full
@@ -117,7 +118,11 @@ function drawOpeningGradient(
   const fraction = travel - Math.floor(travel);
   const firstRadius = shortSide * .12 * BAND_RATIO ** (fraction - 4);
   const count = Math.ceil(Math.log(reach / firstRadius) / Math.log(BAND_RATIO));
-  const outerRadius = firstRadius * BAND_RATIO ** count;
+  // Each band sits on a plane perpendicular to the viewing axis. Move the
+  // camera through the planes so close bands pass faster than distant ones.
+  const advance=6.4*flight*flight;
+  const project=(r:number)=>reach/Math.max(.002,reach/r-advance);
+  const outerRadius = flight ? 4*reach : firstRadius * BAND_RATIO ** count;
   const banded = ctx.createRadialGradient(x, y, 0, x, y, outerRadius);
   const color = (h: number, s: number, l: number) => `hsl(${h + hue} ${s}% ${l}%)`;
 
@@ -127,23 +132,26 @@ function drawOpeningGradient(
     const nextRadius = firstRadius * BAND_RATIO ** (band + 1);
     for (const [offset, h, s, l] of BAND_COLORS) {
       const radius = innerRadius + (nextRadius - innerRadius) * offset;
-      stops.push([radius / outerRadius, color(h, s, l)]);
+      const projected=flight?project(radius):radius;
+      stops.push([Math.min(1,projected / outerRadius), color(h+flight*band*3, s, l)]);
+      if(projected>=outerRadius)break;
     }
+    if(stops[stops.length-1][0]>=1)break;
     innerRadius = nextRadius;
   }
-  stops.push([1, color(...CREAM)]);
+  if(stops[stops.length-1][0]<1)stops.push([1, color(...CREAM)]);
   for (const [offset, shade] of stops) banded.addColorStop(offset, shade);
   ctx.fillStyle = banded;
   ctx.fillRect(0, 0, width, height);
   if (ripple) paintDistortion?.(ctx, x, y, outerRadius, stops, ripple);
 
-  const depth = ctx.createRadialGradient(x, y, 0, x, y, shortSide * .16);
+  const extent = shortSide * .16*(1-.4*flight);
+  const depth = ctx.createRadialGradient(x, y, 0, x, y, extent);
   depth.addColorStop(0, color(157, 35, 10));
   depth.addColorStop(.48, color(151, 72, 19));
   depth.addColorStop(1, `hsl(${151 + hue} 72% 27% / 0)`);
   ctx.fillStyle = depth;
-  const extent = shortSide * .16;
-  ctx.fillRect(x - extent, y - extent, extent * 2, extent);
+  ctx.fillRect(x - extent, y - extent, extent * 2, extent * 2);
 
   if (grain) {
     ctx.fillStyle = grain;
@@ -156,8 +164,8 @@ function drawOpeningGradient(
   }
 
   if (reveal > 0) {
-    const radius = reach * 1.1 * reveal;
-    const aperture = ctx.createRadialGradient(x, y, radius * .92, x, y, radius);
+    const radius = reach * 1.42 * reveal;
+    const aperture = ctx.createRadialGradient(x, y, radius * .72, x, y, radius);
     aperture.addColorStop(0, '#000');
     aperture.addColorStop(1, 'transparent');
     ctx.globalCompositeOperation = 'destination-out';
@@ -165,4 +173,18 @@ function drawOpeningGradient(
     ctx.fillRect(0, 0, width, height);
     ctx.globalCompositeOperation = 'source-over';
   }
+}
+
+export type Flight={width:number;height:number;travel:number;hue:number;duration:number;start:number};
+export function fly(ctx:CanvasRenderingContext2D,options:Flight,finish:()=>void) {
+  const {width,height,travel,hue,duration,start}=options;
+  const render=createOpeningRenderer(ctx);
+  const tick=()=>{
+    const t=Math.min(1,Math.max(0,(performance.timeOrigin+performance.now()-start)/duration));
+    const dim=Math.max(0,(t-.70)/.30),reveal=Math.max(0,(t-.72)/.28);
+    render(width,height,travel,hue+158*t+42*t*t,reveal*reveal,undefined,dim,t);
+    if(t<1)requestAnimationFrame(tick);
+    else finish();
+  };
+  tick();
 }

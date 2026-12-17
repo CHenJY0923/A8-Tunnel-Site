@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createOpeningRenderer } from './opening-gradient';
+import { createOpeningRenderer,fly } from './opening-gradient';
 
 const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
 const ENTRY_DURATION = 1050;
@@ -23,30 +23,16 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   const surface = useRef<HTMLElement>(null);
   const letterRow = useRef<HTMLSpanElement>(null);
   const activated = useRef(false);
+  const launch = useRef<()=>void>(()=>{});
   const [entering, setEntering] = useState(false);
   const [letterPairs, setLetterPairs] = useState(0);
   const enter = useCallback(() => {
     if (activated.current) return;
     activated.current = true;
-    const duration = window.matchMedia(MOTION_PREFERENCE).matches ? REDUCED_ENTRY_DURATION : ENTRY_DURATION;
-    // Animate the last painted rings on the compositor while WebGL prepares.
-    const frames = duration === REDUCED_ENTRY_DURATION ? [{opacity:1},{opacity:0}] :
-      Array.from({length:31}, (_, index) => {
-        const t = index / 30;
-        const travel = 2 * t * t;
-        const dim = Math.max(0, (t - .7) / .3);
-        const fade = Math.max(0, (t - .76) / .24);
-        return {
-          transform:'scale(' + 1.56 ** travel + ')',
-          filter:'hue-rotate(' + travel * HUE_DEGREES_PER_TRAVEL + 'deg) brightness(' + (1 - .75 * dim * dim) + ')',
-          opacity:1 - fade * fade * (3 - 2 * fade),
-        };
-      });
-    const flight = canvas.current!.animate(frames, {duration,fill:'forwards'});
-    flight.onfinish = onComplete;
+    launch.current();
     setEntering(true);
     onEnter();
-  }, [onEnter, onComplete]);
+  }, [onEnter]);
 
   useEffect(() => {
     const row = letterRow.current!;
@@ -78,6 +64,48 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     let pointer: { x: number; y: number } | undefined;
     const ripple = { x: 0, y: 0, radius: 0, strength: 0 };
 
+    // Use a transparent drawing surface only for the brief flight. The
+    // worker keeps painting while the main thread builds the gallery.
+    let flightLayer:HTMLCanvasElement|undefined,worker:Worker|undefined,timer=0;
+    if(typeof OffscreenCanvas!=='undefined'&&el.transferControlToOffscreen){
+      try{
+        worker=new Worker(new URL('./opening-flight.worker.ts',import.meta.url),{type:'module'});
+        worker.onerror=()=>{worker?.terminate();worker=undefined;};
+      }catch{/* use the same projection on the main thread */}
+    }
+    launch.current=()=>{
+      if(reduced.matches){
+        el.animate([{opacity:1},{opacity:0}],{duration:REDUCED_ENTRY_DURATION,fill:'forwards'}).onfinish=onComplete;
+        return;
+      }
+      const options={width,height,travel,hue,start:performance.timeOrigin+performance.now(),duration:ENTRY_DURATION};
+      const createLayer=()=>{
+        const layer=document.createElement('canvas');
+        const ratio=Math.min(1,Math.sqrt(1080000/(width*height)));
+        layer.width=Math.round(width*ratio);layer.height=Math.round(height*ratio);
+        layer.setAttribute('aria-hidden','true');
+        el.after(layer);
+        return layer;
+      };
+      flightLayer=createLayer();
+      el.animate([{opacity:1},{opacity:0}],{delay:450,duration:180,fill:'forwards'});
+      const fallback=()=>{
+        worker?.terminate();
+        flightLayer?.remove();
+        flightLayer=createLayer();
+        const ctx=flightLayer.getContext('2d')!;
+        ctx.scale(flightLayer.width/width,flightLayer.height/height);
+        fly(ctx,options,onComplete);
+      };
+      timer=window.setTimeout(onComplete,ENTRY_DURATION+100);
+      try{
+        if(!worker){fallback();return;}
+        worker.onerror=fallback;
+        worker.onmessage=onComplete;
+        const output=flightLayer.transferControlToOffscreen();
+        worker.postMessage({...options,canvas:output},[output]);
+      }catch{fallback();}
+    };
     const scheduleDraw = () => {
       if (!frame) frame = requestAnimationFrame(draw);
     };
@@ -214,6 +242,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     };
     reduced.addEventListener('change', motionPreferenceChanged);
     return () => {
+      worker?.terminate();flightLayer?.remove();clearTimeout(timer);
       cancelAnimationFrame(frame);
       observer.disconnect();
       opening.removeEventListener('pointermove', move);
@@ -221,7 +250,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       opening.removeEventListener('wheel', wheel);
       reduced.removeEventListener('change', motionPreferenceChanged);
     };
-  }, []);
+  }, [onComplete]);
 
   return <section ref={surface} className={'tunnel-opening' + (entering ? ' is-entering' : '')}
     aria-label="隧道.zip 展览开屏" data-state={entering ? 'entering' : 'intro'} data-home-ready={ready}

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
 import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
 import './search-controls.css';
+import {CaseLinks,commonClues} from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
 
 type Entry = {
@@ -44,19 +45,19 @@ type InteractionState =
   | 'detail'
   | 'closing'
   | 'settled';
-type LayoutMode = 'sphere' | 'flat';
+type LayoutMode = 'field' | 'flat';
 type LayoutTarget = {
   entry: Entry;
   position: [number, number, number];
   order: number;
   size: number;
-  halfDiagonal: number;
+
 };
 type SearchLayout = {
   items: LayoutTarget[];
   byId: Map<string, LayoutTarget>;
   mode: LayoutMode;
-  radius: number;
+  travel:number;reverse:number;extentX:number;
 };
 type PointerTracker = {
   down: boolean;
@@ -74,8 +75,8 @@ type SphereControlState = {
   targetPitch: number;
   velocityYaw: number;
   velocityPitch: number;
-  radiusScale: number;
-  targetRadiusScale: number;
+  offset: THREE.Vector3;
+  targetOffset: THREE.Vector3;
   dragging: boolean;
 };
 type SelectedEntry = {
@@ -101,7 +102,6 @@ const categories = [
 ] as const;
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 const NO_RAYCAST: THREE.Mesh['raycast'] = () => undefined;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const CLOSE_DURATION_SECONDS = 0.42;
 const SPHERE_THRESHOLD = 10;
 const CAMERA_FOV = 52;
@@ -109,15 +109,16 @@ const PANEL_LONGEST = 2.2;
 const BROWSING_IMAGE_SCALE = 1.2;
 const DISPLAY_LONGEST = PANEL_LONGEST * BROWSING_IMAGE_SCALE;
 const MOBILE_LAYOUT_BREAKPOINT = 900;
-const ZOOM_MIN_SCALE = 0.72;
-const ZOOM_MAX_SCALE = 1.45;
-const FLAT_DISTANCE = 8.6;
 const UP = new THREE.Vector3(0, 1, 0);
-const MESH_RAYCAST = THREE.Mesh.prototype.raycast;
+const MESH_RAYCAST:THREE.Mesh['raycast']=function(ray,hits){
+  if(this.visible&&this.userData.view?.z< -2.6&&this.userData.view.z> -30)THREE.Mesh.prototype.raycast.call(this,ray,hits);
+};
 
 const imageVertexShader = `
   varying vec2 vUv;
+  varying float vDistance;
   void main() {
+    vDistance=-(modelViewMatrix*vec4(0.,0.,0.,1.)).z;
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -125,6 +126,7 @@ const imageVertexShader = `
 const imageFragmentShader = `
   uniform sampler2D uMap;
   uniform vec2 uCover;
+  varying float vDistance;
   uniform float uOpacity;
   uniform float uSaturation;
   varying vec2 vUv;
@@ -132,9 +134,10 @@ const imageFragmentShader = `
     vec4 pixel = texture2D(uMap, (vUv-.5)*uCover+.5);
     if (pixel.a < 0.01) discard;
     float luminance = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 muted = mix(vec3(0.72,0.72,0.70),vec3(0.98,0.97,0.28),smoothstep(0.06,0.88,luminance));
-    vec3 displayColor = mix(muted, pixel.rgb, uSaturation);
-    gl_FragColor = vec4(displayColor, pixel.a * uOpacity);
+    vec3 displayColor = mix(vec3(luminance),pixel.rgb,.88+.12*uSaturation);
+    float fade=smoothstep(1.6,4.,vDistance)*(1.-smoothstep(25.,33.,vDistance));
+    gl_FragColor = vec4(displayColor, pixel.a * uOpacity * mix(fade,1.,uSaturation));
+    #include <colorspace_fragment>
   }
 `;
 
@@ -159,87 +162,91 @@ function easeInOutCubic(value: number) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
 }
 
-function stableSize(entry: Entry) {
-  void entry;
-  return 1;
+function stableSize(entry:Entry){
+  return .62+fraction(hash(entry.id)^345)**1.55*.81;
 }
 
-function buildLayout(entries: Entry[], viewportAspect: number): SearchLayout {
-  const ordered = [...entries].sort((a, b) => hash(a.id) - hash(b.id));
-  const count = ordered.length;
-  if (count === 0) return { items: [], byId: new Map(), mode: 'flat', radius: FLAT_DISTANCE };
-
-  if (count < SPHERE_THRESHOLD) {
-    const columns = count === 1 ? 1 : count <= 4 ? 2 : 3;
-    const rows = Math.ceil(count / columns);
-    const gapX = DISPLAY_LONGEST * 1.42;
-    const gapY = DISPLAY_LONGEST * 1.08;
-    const items = ordered.map((entry, order) => {
-      const row = Math.floor(order / columns);
-      const itemsInRow = Math.min(columns, count - row * columns);
-      const column = order % columns;
-      const x = (column - (itemsInRow - 1) / 2) * gapX;
-      const y = ((rows - 1) / 2 - row) * gapY;
-      const size = stableSize(entry);
-      const longest = DISPLAY_LONGEST * size;
-      return {
-        entry,
-        position: [x, y, (order % 2) * -0.2] as [number, number, number],
-        order,
-        size,
-        halfDiagonal: Math.SQRT2 * longest * 0.5,
-      };
-    });
-    return { items, byId: new Map(items.map((item) => [item.entry.id, item])), mode: 'flat', radius: FLAT_DISTANCE };
-  }
-
-  const directions = ordered.map((_, index) => {
-    const y = 1 - (2 * (index + 0.5)) / count;
-    const horizontalRadius = Math.sqrt(Math.max(0, 1 - y * y));
-    const angle = index * GOLDEN_ANGLE;
-    return new THREE.Vector3(Math.cos(angle) * horizontalRadius, y, Math.sin(angle) * horizontalRadius);
-  });
-  const sizes = ordered.map(stableSize);
-  const halfDiagonals = sizes.map((size) => Math.SQRT2 * DISPLAY_LONGEST * size * 0.5);
-  const maxDiagonal = Math.max(...halfDiagonals) * 2;
-  const safeSpacing = maxDiagonal * 1.34;
-  const aspectFactor = viewportAspect < 0.9 ? 1 + (0.9 - viewportAspect) * 0.28 : 1;
-  const fovFactor = 58 / CAMERA_FOV;
-  let radius = Math.max(10.6, safeSpacing * Math.sqrt(count / (4 * Math.PI)) * 1.13 * aspectFactor * fovFactor);
-
-  // Bounded collision check using conservative image diagonals. Increasing the radius
-  // preserves each Fibonacci direction while guaranteeing a safe center distance.
-  for (let iteration = 0; iteration < 3; iteration += 1) {
-    let requiredScale = 1;
-    for (let left = 0; left < count; left += 1) {
-      for (let right = left + 1; right < count; right += 1) {
-        const chord = directions[left].distanceTo(directions[right]) * radius;
-        const required = halfDiagonals[left] + halfDiagonals[right] + 0.56;
-        if (chord < required) requiredScale = Math.max(requiredScale, required / Math.max(chord, 0.001));
-      }
+// Give each group of cases a different depth and lateral offset. A few
+// stations behind the camera remain accessible by dragging or reversing.
+function buildLayout(entries: Entry[], aspect: number): SearchLayout {
+  const ordered=[...entries].sort((a,b)=>hash(a.id)-hash(b.id));
+  const count=ordered.length;
+  const narrow=aspect<.85;
+  const field=count>=SPHERE_THRESHOLD;
+  const perLayer=narrow?5:8;
+  const layers=Math.ceil(count/perLayer);
+  const behind=layers>6?2:0;
+  const lastLayer=layers-1-behind;
+  const extentX=THREE.MathUtils.clamp(aspect*7.65,4.8,15);
+  const items:LayoutTarget[]=ordered.map((entry,order)=>{
+    const seed=hash(entry.id);
+    const random=(n:number)=>fraction(seed^n)-.5;
+    let x:number,y:number,z:number;
+    let size=stableSize(entry)*(narrow ? .50 : .74);
+    if(field){
+      const layer=Math.floor(order/perLayer)-behind;
+      const slot=order%perLayer;
+      const angle=(slot+.45+random(923)*.39)*Math.PI*2/perLayer+layer*2.39;
+      const inner=(slot+layer+perLayer)%3===0;
+      const spread=(inner ? .52 : .99)+random(41)*.24;
+      x=Math.cos(angle)*extentX*spread;
+      y=Math.sin(angle)*6*spread;
+      z=-(11+layer*7.8+random(571)*5.4);
+      if(layer<0)z=-(layer*7.8+random(571)*4);
+      if(layers<=3){x*=.71;y*=.71;z-=2;}
+    }else{
+      const columns=Math.min(count,narrow?2:Math.ceil(Math.sqrt(count)));
+      const rows=Math.ceil(count/Math.max(columns,1)),row=Math.floor(order/columns);
+      x=(order%columns-(Math.min(columns,count-row*columns)-1)/2)*(narrow?2.1:3.6);
+      y=((rows-1)/2-row)*(narrow?1.9:2.65);
+      z=-(Math.max(9,rows*2.6,columns*3.8/aspect)+random(17)*1.3);
+      size=count===1?1.2:narrow ? .62 : .97;
     }
-    if (requiredScale <= 1.001) break;
-    radius *= requiredScale * 1.025;
-  }
-
-  const items = ordered.map((entry, order) => {
-    const position = directions[order].clone().multiplyScalar(radius);
-    return {
-      entry,
-      position: [position.x, position.y, position.z] as [number, number, number],
-      order,
-      size: sizes[order],
-      halfDiagonal: halfDiagonals[order],
-    };
+    return {entry,position:[x,y,z],order,size};
   });
-  return { items, byId: new Map(items.map((item) => [item.entry.id, item])), mode: 'sphere', radius };
+  if(field){
+    // Put semantically related pairs in neighbouring slots while keeping the
+    // seeded placement stable. No case is duplicated when filters change.
+    for(let i=0;i<items.length-1;i+=2){
+      const a=items[i].entry;
+      let best=i+1,score=0;
+      for(let j=i+1;j<items.length;j++){
+        const b=items[j].entry,clues=commonClues(a,b);
+        if(!clues.length)continue;
+        const rank=1+Number(b.tags.includes(clues[1]))+Number(a.tunnelTypes?.some(t=>b.tunnelTypes?.includes(t))??false);
+        if(rank>score){best=j;score=rank;}
+        if(score===3)break;
+      }
+      const partner=items[best].entry;
+      items[best].entry=items[i+1].entry;
+      items[i+1].entry=partner;
+    }
+    // Separate near silhouettes in the initial view without locking them to
+    // the screen. Their depth and parallax are preserved when travelling.
+    const front=items.filter(i=>i.position[2]<0&&i.position[2]>-32).map(item=>{
+      const p=item.position,d=-p[2];
+      const crop=THREE.MathUtils.clamp(cachedFifthPreview(item.entry)?.aspect??4/3,.72,1.95);
+      const w=DISPLAY_LONGEST*item.size*Math.sqrt(crop/(4/3))*.5/d;
+      return {p,d,w,h:w/crop};
+    });
+    for(const box of front){
+      // Leave the top action area and the bottom hint clear at rest.
+      const y=box.p[1]/box.d;
+      if(Math.abs(y)<.57)box.p[1]=THREE.MathUtils.clamp(y,box.h-.425,(narrow ? .33 : .375)-box.h)*box.d;
+    }
+    for(let pass=0;pass<6;pass++)for(let i=0;i<front.length;i++)for(let j=i+1;j<front.length;j++){
+      const a=front[i],b=front[j];
+      const dx=a.p[0]/a.d-b.p[0]/b.d,dy=a.p[1]/a.d-b.p[1]/b.d;
+      const ox=a.w+b.w+.032-Math.abs(dx),oy=a.h+b.h+.032-Math.abs(dy);
+      if(ox<=0||oy<=0)continue;
+      const axis=ox<oy?0:1,shift=Math.min(ox,oy)*Math.sign((axis===0?dx:dy)||1);
+      a.p[axis]+=shift*.42*a.d;
+      b.p[axis]-=shift*.58*b.d;
+    }
+  }
+  return {items,byId:new Map(items.map(item=>[item.entry.id,item])),mode:field?'field':'flat',
+    travel:field?Math.max(3,lastLayer*7.8):3,reverse:behind?14:6,extentX};
 }
-
-function imageDimensions(_texture: THREE.Texture, size: number): [number, number] {
-  const longest = DISPLAY_LONGEST * size;
-  return [longest, longest * 0.75];
-}
-
 function createMissingTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -262,8 +269,6 @@ function usePlaneMotion({
   state,
   introId,
   stateStartedAt,
-  layoutMode,
-  controlRef,
   selected,
   hovered,
 }: {
@@ -274,8 +279,6 @@ function usePlaneMotion({
   state: InteractionState;
   introId: string | null;
   stateStartedAt: MutableRefObject<number>;
-  layoutMode: LayoutMode;
-  controlRef: MutableRefObject<SphereControlState>;
   selected: boolean;
   hovered: boolean;
 }) {
@@ -287,6 +290,7 @@ function usePlaneMotion({
     (fraction(seed ^ 47) - 0.5) * 0.25,
   ), [seed]);
   const desiredPosition = useMemo(() => new THREE.Vector3(), []);
+  const view = useMemo(()=>new THREE.Vector3(),[]);
   const parentQuaternion = useMemo(() => new THREE.Quaternion(), []);
   const cameraQuaternion = useMemo(() => new THREE.Quaternion(), []);
   const localQuaternion = useMemo(() => new THREE.Quaternion(), []);
@@ -309,13 +313,11 @@ function usePlaneMotion({
     } else if (state === 'expanding' && target) {
       const delay = target.order * 0.00072;
       const progress = easeOutCubic(THREE.MathUtils.clamp((elapsed - delay) / .40, 0, 1));
-      const radialScale = layoutMode === 'sphere' ? controlRef.current.radiusScale : 1;
-      desiredPosition.set(...target.position).multiplyScalar(radialScale).lerp(origin, 1 - progress);
+      desiredPosition.set(...target.position).lerp(origin, 1 - progress);
       visibleScale = entry.id === introId ? 1 : progress;
       snapPosition = true;
     } else if (target) {
-      const radialScale = layoutMode === 'sphere' ? controlRef.current.radiusScale : 1;
-      desiredPosition.set(...target.position).multiplyScalar(radialScale);
+      desiredPosition.set(...target.position);
     }
 
     if (target || state === 'initial' || state === 'introImage') {
@@ -331,7 +333,16 @@ function usePlaneMotion({
     mesh.scale.y = THREE.MathUtils.damp(mesh.scale.y, dimensions[1] * visibleScale, 10, delta);
     mesh.scale.z = 1;
 
-    if (mesh.parent) mesh.parent.getWorldQuaternion(parentQuaternion);
+    if(mesh.parent){
+      parentQuaternion.copy(mesh.parent.quaternion);
+      view.copy(mesh.position).applyQuaternion(parentQuaternion).add(mesh.parent.position);
+      view.applyMatrix4(camera.matrixWorldInverse);
+    }
+    mesh.userData.entryId=entry.id;
+    mesh.userData.view=view;
+    mesh.userData.hovered=hovered;
+    mesh.visible=selected||(-view.z>1.6&&-view.z<33&&mesh.scale.x>.005);
+    if(!mesh.visible)return;
     camera.getWorldQuaternion(cameraQuaternion);
     localQuaternion.copy(parentQuaternion).invert().multiply(cameraQuaternion);
     mesh.quaternion.copy(localQuaternion);
@@ -352,8 +363,6 @@ function ImageArchivePlane({
   state,
   introId,
   stateStartedAt,
-  layoutMode,
-  controlRef,
   selected,
   browseReady,
   canActivate,
@@ -364,8 +373,6 @@ function ImageArchivePlane({
   state: InteractionState;
   introId: string | null;
   stateStartedAt: MutableRefObject<number>;
-  layoutMode: LayoutMode;
-  controlRef: MutableRefObject<SphereControlState>;
   selected: boolean;
   browseReady: boolean;
   canActivate: () => boolean;
@@ -395,9 +402,13 @@ function ImageArchivePlane({
     }).catch(() => {});
     return () => { live = false; };
   }, [selected,entry,texture,invalidate]);
-  const dimensions = useMemo(() => imageDimensions(texture, size), [texture, size]);
+  const crop=THREE.MathUtils.clamp(aspect,.72,1.95);
+  const dimensions = useMemo<[number,number]>(() => {
+    const width=DISPLAY_LONGEST*size*Math.sqrt(crop/(4/3));
+    return [width,width/crop];
+  }, [crop,size]);
   const material = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: texture }, uCover: {value:new THREE.Vector2(Math.min(1,4/3/aspect),Math.min(1,aspect*3/4))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
+    uniforms: { uMap: { value: texture }, uCover: {value:new THREE.Vector2(Math.min(1,crop/aspect),Math.min(1,aspect/crop))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
     vertexShader: imageVertexShader,
     fragmentShader: imageFragmentShader,
     transparent: true,
@@ -405,7 +416,7 @@ function ImageArchivePlane({
     depthTest: true,
     side: THREE.DoubleSide,
     toneMapped: false,
-  }), [texture,aspect]);
+  }), [texture,aspect,crop]);
   const interactive = !!target && browseReady;
   const closeStart = useRef<{ opacity: number; saturation: number } | null>(null);
 
@@ -416,7 +427,7 @@ function ImageArchivePlane({
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => { document.body.style.cursor = ''; }, []);
 
-  usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, layoutMode, controlRef, selected, hovered });
+  usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, selected, hovered });
   useFrame(({invalidate}, delta) => {
     delta=Math.min(delta,.05);
     const detailActive = state === 'focusing' || state === 'revealing' || state === 'detail';
@@ -483,8 +494,6 @@ function TextArchivePlane({
   state,
   introId,
   stateStartedAt,
-  layoutMode,
-  controlRef,
   selected,
   browseReady,
   canActivate,
@@ -495,8 +504,6 @@ function TextArchivePlane({
   state: InteractionState;
   introId: string | null;
   stateStartedAt: MutableRefObject<number>;
-  layoutMode: LayoutMode;
-  controlRef: MutableRefObject<SphereControlState>;
   selected: boolean;
   browseReady: boolean;
   canActivate: () => boolean;
@@ -517,7 +524,7 @@ function TextArchivePlane({
 
   useEffect(() => () => texture.dispose(), [texture]);
   useEffect(() => () => { document.body.style.cursor = ''; }, []);
-  usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, layoutMode, controlRef, selected, hovered });
+  usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, selected, hovered });
   useFrame((_, delta) => {
     const material = materialRef.current;
     if (!material) return;
@@ -591,8 +598,6 @@ const ArchivePlane = memo(function ArchivePlane(props: {
   state: InteractionState;
   introId: string | null;
   stateStartedAt: MutableRefObject<number>;
-  layoutMode: LayoutMode;
-  controlRef: MutableRefObject<SphereControlState>;
   selected: boolean;
   browseReady: boolean;
   canActivate: () => boolean;
@@ -602,7 +607,7 @@ const ArchivePlane = memo(function ArchivePlane(props: {
 });
 
 function SphereGroup({
-  archive,
+  note,night,archive,
   layout,
   state,
   introId,
@@ -613,6 +618,8 @@ function SphereGroup({
   canActivate,
   onOpen,
 }: {
+  note:MutableRefObject<HTMLSpanElement|null>;
+  night:boolean;
   archive: Archive;
   layout: SearchLayout;
   state: InteractionState;
@@ -625,6 +632,12 @@ function SphereGroup({
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  useEffect(()=>{
+    const c=controlRef.current;
+    c.targetOffset.set(0,0,0);
+    c.targetYaw=c.targetPitch=c.velocityYaw=c.velocityPitch=0;
+    c.yaw=THREE.MathUtils.euclideanModulo(c.yaw+Math.PI,Math.PI*2)-Math.PI;
+  },[layout,controlRef]);
   const [loadedCount, setLoadedCount] = useState(30);
   const resolvedIds = useRef(new Set<string>());
   const [uploaded, setUploaded] = useState(false);
@@ -639,7 +652,7 @@ function SphereGroup({
   useFrame(({ gl, scene, camera }) => {
     const control=controlRef.current;
     const moving=Math.abs(control.yaw-control.targetYaw)+Math.abs(control.pitch-control.targetPitch)
-      +Math.abs(control.radiusScale-control.targetRadiusScale)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
+      +control.offset.distanceTo(control.targetOffset)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
     if(moving>.0001 || performance.now()<settlingUntil.current ||
       document.documentElement.dataset.pageTransition==='active' ||
       (state==='closing'&&selectedId!==null)||['focusing','revealing','expanding','reforming'].includes(state))invalidate();
@@ -676,16 +689,14 @@ function SphereGroup({
     }
     control.yaw = THREE.MathUtils.damp(control.yaw, control.targetYaw, 9, delta);
     control.pitch = THREE.MathUtils.damp(control.pitch, control.targetPitch, 9, delta);
-    control.radiusScale = THREE.MathUtils.damp(control.radiusScale, control.targetRadiusScale, 6.5, delta);
+    control.offset.lerp(control.targetOffset,1-Math.exp(-7*delta));
     group.rotation.set(control.pitch, control.yaw, 0, 'YXZ');
+    group.position.copy(control.offset).applyQuaternion(group.quaternion);
+  },-1);
 
-    const intro = state === 'initial' || state === 'introImage';
-    const desiredZ = intro ? -FLAT_DISTANCE : layout.mode === 'flat' ? -FLAT_DISTANCE * control.radiusScale : 0;
-    group.position.z = THREE.MathUtils.damp(group.position.z, desiredZ, state === 'expanding' ? 3.8 : 8, delta);
-  });
-
-  return (
-    <group ref={groupRef} position={[0, 0, -FLAT_DISTANCE]}>
+  return <>
+    <CaseLinks note={note} items={layout.items} group={groupRef} night={night} enabled={browseReady}/>
+    <group ref={groupRef}>
       {loadOrder.slice(0, loadedCount).map((entry) => (
         <Suspense key={entry.id} fallback={null}>
           <SceneAssetReady id={entry.id} onReady={assetReady} />
@@ -695,8 +706,6 @@ function SphereGroup({
             state={state}
             introId={introId}
             stateStartedAt={stateStartedAt}
-            layoutMode={layout.mode}
-            controlRef={controlRef}
             selected={entry.id === selectedId}
             browseReady={browseReady}
             canActivate={canActivate}
@@ -706,7 +715,7 @@ function SphereGroup({
       ))}
       <SceneReady movingScene ready={browseReady && uploaded} />
     </group>
-  );
+  </>;
 }
 
 function cameraQuaternion(position: THREE.Vector3, target: THREE.Vector3) {
@@ -1053,6 +1062,7 @@ export default function ArchiveSearch({
     tunnelTypes: new Set(optionSets.tunnelTypes.map((item) => item.id)),
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
+  const note=useRef<HTMLSpanElement>(null);
   const [night,setNight] = useState(() => {
     try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
   });
@@ -1073,7 +1083,7 @@ export default function ArchiveSearch({
   const [selected, setSelected] = useState<SelectedEntry | null>(null);
   const [viewportAspect, setViewportAspect] = useState(() => typeof window === 'undefined' ? 16 / 9 : window.innerWidth / Math.max(1, window.innerHeight));
   const wake = useRef<()=>void>(()=>{});
-  const [zoomReadout, setZoomReadout] = useState(100);
+
   const stateStartedAt = useRef(0);
   const pointerRef = useRef<PointerTracker>({ down: false, x: 0, y: 0, startX: 0, startY: 0, startTime: 0, distance: 0 });
   const controlRef = useRef<SphereControlState>({
@@ -1083,8 +1093,8 @@ export default function ArchiveSearch({
     targetPitch: 0,
     velocityYaw: 0,
     velocityPitch: 0,
-    radiusScale: 1,
-    targetRadiusScale: 1,
+    offset: new THREE.Vector3(),
+    targetOffset: new THREE.Vector3(),
     dragging: false,
   });
   const savedViewRef = useRef<CameraSnapshot | null>(null);
@@ -1194,7 +1204,7 @@ export default function ArchiveSearch({
     const control = controlRef.current;
     control.targetYaw = control.yaw;
     control.targetPitch = control.pitch;
-    control.targetRadiusScale = control.radiusScale;
+    control.targetOffset.copy(control.offset);
     control.velocityYaw = 0;
     control.velocityPitch = 0;
     control.dragging = false;
@@ -1286,12 +1296,16 @@ export default function ArchiveSearch({
   }, [controlsLocked]);
 
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (controlsLocked) return;
-    event.preventDefault();
+    if (controlsLocked || event.ctrlKey) return;
     const control = controlRef.current;
     wake.current();
-    control.targetRadiusScale = THREE.MathUtils.clamp(control.targetRadiusScale + event.deltaY * 0.00052, ZOOM_MIN_SCALE, ZOOM_MAX_SCALE);
-    setZoomReadout(Math.round(100 / control.targetRadiusScale));
+    const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?window.innerHeight:1);
+    const step=THREE.MathUtils.clamp(delta,-450,450)*(layout.mode==='flat' ? .009 : .023);
+    const direction=new THREE.Vector3(0,0,step).applyEuler(new THREE.Euler(-control.pitch,-control.yaw,0,'ZXY'));
+    const next=control.targetOffset.add(direction);
+    next.x=THREE.MathUtils.clamp(next.x,-layout.extentX*.8,layout.extentX*.8);
+    next.y=THREE.MathUtils.clamp(next.y,-4,4);
+    next.z=THREE.MathUtils.clamp(next.z,-layout.reverse,layout.travel);
   };
 
   return (
@@ -1317,7 +1331,7 @@ export default function ArchiveSearch({
             }}
           />
           <SphereGroup
-            archive={archive}
+            note={note} night={night} archive={archive}
             layout={layout}
             state={sceneState}
             introId={introId}
@@ -1380,9 +1394,9 @@ export default function ArchiveSearch({
       {matchingEntries.length === 0 && (browseReady || state === 'reforming') && (
         <div className="search-no-results"><strong>没有符合条件的案例</strong><button type="button" onClick={clearAll}>清空搜索与筛选</button></div>
       )}
+      <span ref={note} className="search-common-clues"/>
       <div className="search-hud">
-        <span>{layout.mode === 'sphere' ? `SPHERE ${zoomReadout}%` : `FLOAT ${zoomReadout}%`}</span>
-        <span>拖动旋转 / 滚轮缩放 / 点击案例</span>
+        <span>拖动旋转 / 滚轮前进或后退 / 点击案例</span>
       </div>
       {selected && (state === 'revealing' || state === 'detail' || state === 'closing') && (
         <SearchDetailPanel entry={selected.entry} state={state} onClose={closeEntry} />

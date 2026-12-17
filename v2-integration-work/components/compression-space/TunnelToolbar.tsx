@@ -15,7 +15,9 @@ function PassageIcon({dual}:{dual:boolean}){
 type Props={dark:boolean;single:boolean;mapOpen:boolean;busy:boolean;map:ReactNode;
   onMap:()=>void;onLight:()=>void;onMode:()=>void;onEnter:()=>void};
 export default function TunnelToolbar(p:Props){
-  const [expanded,setExpanded]=useState(false);
+  const [peek,setExpanded]=useState(false);
+  const [pinned,setPinned]=useState(false);
+  const expanded=pinned||peek;
   const drawer=useRef<HTMLElement>(null),heldPointer=useRef(false),trigger=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     const release=(event:PointerEvent)=>{
@@ -30,14 +32,14 @@ export default function TunnelToolbar(p:Props){
     onPointerEnter={e=>{if(e.pointerType==='mouse')setExpanded(true);}}
     onPointerLeave={e=>{if(e.pointerType==='mouse'&&!heldPointer.current&&!drawer.current?.querySelector(':focus-visible'))setExpanded(false);}}
     onBlurCapture={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget))&&!e.currentTarget.matches(':hover'))setExpanded(false);}}
-    onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setExpanded(false);trigger.current?.focus();}}}
+    onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setPinned(false);setExpanded(false);trigger.current?.focus();}}}
     onPointerDown={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()}
     onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
     onWheel={e=>e.stopPropagation()}>
     <div className="tunnel-toolbar-edge" aria-hidden="true"/>
     <button ref={trigger} type="button" className="tunnel-toolbar-trigger" aria-expanded={expanded}
-      aria-controls="tunnel-toolbar-panel" aria-label={expanded?'收起隧道工具栏':'展开隧道工具栏'}
-      title={expanded?'收起工具栏':'展开工具栏'} onClick={()=>setExpanded(value=>!value)}><Plus aria-hidden="true"/></button>
+      aria-controls="tunnel-toolbar-panel" aria-pressed={pinned} aria-label={pinned?'收起隧道工具栏':'固定隧道工具栏'}
+      title={pinned?'收起工具栏':'固定工具栏'} onClick={()=>{setExpanded(false);setPinned(value=>!value);}}><Plus aria-hidden="true"/></button>
     <div id="tunnel-toolbar-panel" className="tunnel-toolbar tunnel-toolbar-panel" aria-hidden={!expanded}
       ref={node=>{if(node)node.inert=!expanded;}}
       onPointerDownCapture={()=>{heldPointer.current=true;}}>

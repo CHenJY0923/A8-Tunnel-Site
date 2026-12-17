@@ -97,3 +97,9 @@
   .search-app[data-theme] { --edge: 9px; --action-size: 13px; --label-size: 12px; }
   .search-app[data-theme] .search-tools { padding: 0 8px; gap: 6px; }
 }
+.search-app .search-common-clues:not(:empty){
+  position:absolute;left:var(--edge);bottom:var(--edge);z-index:12;
+  pointer-events:none;color:var(--quiet);background:var(--control-bg);
+  padding:5px 8px;font-size:var(--label-size);
+}
+@media(max-width:650px){.search-app .search-common-clues:not(:empty){bottom:54px}}
