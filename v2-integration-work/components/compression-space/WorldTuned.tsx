@@ -5,7 +5,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SPACE, layout, makeTracks, sheetVertex, wallPose, smooth, type Archive, type Case, type Track, type Layout } from './model-tuned';
 import { DENSE_ZONE,makeDenseTracks,densityOffset,restorePeak,baseCompression,readingDepth,type DenseTrack } from './single-density';
-import { pictures, type Pictures } from './textures-square';
+import { progressivePictures, type Pictures } from './textures-square';
 import { resizeViews, pointerRay, type Views } from './views-tuned';
 import { poseV1Cycle as pose, ringWindow, innerWallBack } from './v1-cycle-tuned';
 import { DEFAULT_TUNING, TUNING_LIMITS, type Tuning } from './tuning';
@@ -111,7 +111,10 @@ function CaseMesh({track,rings,motion,shared,views,l,modeMix,rightProgress,horiz
   const geometry=useMemo(()=>new THREE.PlaneGeometry(1,1,track.transfer?128:1,1),[track.transfer]);
   const baseQuat=useRef(new THREE.Quaternion()), targetQuat=useRef(new THREE.Quaternion());
   const euler=useMemo(()=>new THREE.Euler(0,0,0,'YXZ'),[]);
-  useEffect(()=>{let live=true;pictures(track.entry,track.slot>=4,gl.capabilities.getMaxAnisotropy(),true).then(m=>{if(live){setMaps(m);onAssetReady(track.entry.id);}});return()=>{live=false;};},[track.entry,track.slot,gl,onAssetReady]);
+  useEffect(()=>progressivePictures(track.entry,gl.capabilities.getMaxAnisotropy(),maps=>{
+    setMaps(maps);
+    onAssetReady(track.entry.id);
+  }),[track.entry,gl,onAssetReady]);
   useEffect(()=>{
     if(!maps)return;
     material.uniforms.uColor.value=maps.color;material.uniforms.uLabel.value=maps.label;

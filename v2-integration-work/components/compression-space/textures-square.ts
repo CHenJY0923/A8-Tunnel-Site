@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {loadTunnelPreview} from './fifth-preview-cache';
+import {loadTunnelPreview,loadFifthPreview} from './fifth-preview-cache';
 import { SPACE, type Case } from './model-square';
 export type Pictures = { color: THREE.Texture; label: THREE.Texture;
   stripColor: THREE.Texture; labelFraction: number; aspect:number };
@@ -46,6 +46,47 @@ function whiteFrame(image:HTMLImageElement){
   const sx=image.naturalWidth/w,sy=image.naturalHeight/h;
   return {x:left*sx,y:top*sy,width:(w-left-right)*sx,height:(h-top-bottom)*sy};
 }
+function caseLabel(id:string,anisotropy:number){
+  const label=document.createElement('canvas');
+  label.width=256;label.height=40;
+  const ctx=label.getContext('2d')!;
+  ctx.fillStyle='#fff200';ctx.font='22px Arial';
+  ctx.fillText(id,10,27);
+  return canvasTexture(label,anisotropy);
+}
+
+// Share the small first pass across repeated stations until the wall photo arrives.
+const drafts=new Map<string,Promise<Pictures>>();
+export function progressivePictures(entry:Case,anisotropy:number,show:(maps:Pictures)=>void){
+  const key=entry.id+'|'+entry.image;
+  let live=true,finished=false;
+  let draft=drafts.get(key);
+  if(!draft){
+    draft=loadFifthPreview(entry).then(({image,aspect})=>{
+      const color=new THREE.Texture(image);
+      color.colorSpace=THREE.SRGBColorSpace;
+      color.minFilter=THREE.LinearFilter;
+      color.generateMipmaps=false;
+      color.needsUpdate=true;
+      return {color,stripColor:color,label:caseLabel(entry.id,1),labelFraction:.08,aspect};
+    });
+    drafts.set(key,draft);
+  }
+  draft.then(maps=>{if(live&&!finished)show(maps);},()=>{});
+  pictures(entry,false,anisotropy,true).then(maps=>{
+    finished=true;
+    if(live)show(maps);
+    if(drafts.get(key)===draft){
+      drafts.delete(key);
+      draft.then(preview=>{
+        preview.color.dispose();
+        preview.label.dispose();
+      },()=>{});
+    }
+  });
+  return ()=>{live=false;};
+}
+
 export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=false): Promise<Pictures> {
   const key=entry.id+':'+entry.image+(natural?':natural':':square'); const found=cache.get(key); if(found) return found;
   const pending=new Promise<Pictures>(resolve=>enqueue(()=>{
@@ -79,10 +120,7 @@ export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=fal
       };
       // Keep a single high-resolution colour texture. Grayscale is done on
       // the GPU, avoiding a second full-size allocation for every archive.
-      const label=document.createElement('canvas');label.width=256;label.height=40;
-      const ctx=label.getContext('2d')!;ctx.fillStyle='#fff200';ctx.font='22px Arial';
-      ctx.fillText(entry.id,10,27);
-      resolve({color:tile(false),stripColor:tile(true),label:canvasTexture(label,anisotropy),labelFraction:natural?.08:40/(256*aspect),aspect:sourceAspect});
+      resolve({color:tile(false),stripColor:tile(true),label:caseLabel(entry.id,anisotropy),labelFraction:natural?.08:40/(256*aspect),aspect:sourceAspect});
       active--;drain();
     };
     // Yield between image decodes/texture allocations so input and paint can run.
