@@ -1,5 +1,7 @@
 .fifth-archive-space,.fifth-archive-prewarm{position:fixed;inset:0;z-index:150;background:#000;color:#fff;font-family:Arial,'Noto Sans SC',sans-serif;touch-action:none;isolation:isolate;}
 .fifth-archive-prewarm{visibility:hidden;pointer-events:none;}
+.fifth-preview-loading{position:absolute;inset:0;z-index:9;display:grid;place-items:center;background:#000;pointer-events:none;}
+.fifth-preview-loading .page-transition-animation img{animation-play-state:running;}
 .fifth-archive-space>div:first-child,.fifth-archive-prewarm>div:first-child{position:absolute!important;inset:0;}
 .fifth-space-name,.fifth-space-back,.fifth-space-caption,.fifth-space-hint{position:absolute;z-index:2;font-size:12px;font-weight:400;letter-spacing:.04em;}
 .fifth-space-name{left:28px;top:25px;pointer-events:none;}.fifth-space-name span{color:#fff200;margin-left:10px;}

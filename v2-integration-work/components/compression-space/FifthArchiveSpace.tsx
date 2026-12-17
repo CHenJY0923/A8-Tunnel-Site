@@ -76,10 +76,10 @@ void main(){
 }`;
 const imageVertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
 
-const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
+const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,onPreviewsReady,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
   onInspect:(item:ArchiveDestination)=>void;detailOpen:boolean;
   clueNight:boolean;
-  clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;
+  clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;onPreviewsReady:()=>void;
   transit:MutableRefObject<TransitState>;
   root:MutableRefObject<HTMLDivElement|null>;onActive:(frame:ArchiveFrame|null)=>void}){
   const {camera,size,gl,scene,invalidate}=useThree();
@@ -108,6 +108,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   const unavailableImages=useRef(new Set<string>());
   const sourceCache=useRef(new Map<string,{texture:THREE.Texture;aspect:number;src:string}>());
   const liveSpace=useRef(true);
+  const preparedFrames=useRef<typeof colorFrames|null>(null);
   const geometry=useMemo(()=>{
     // Rasterize only four border bands, not hundreds of full transparent
     // interiors. All bands keep real perspective depth.
@@ -178,7 +179,15 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   useEffect(()=>{
     const entries=[...new Map(colorFrames.filter(f=>f.destination).sort((a,b)=>a.depthIndex-b.depthIndex)
       .map(f=>[f.destination!.entry.id,f.destination!.entry])).values()];
-    void warmFifthPreviews(entries,24);
+    let live=true;
+    const ready=()=>{
+      if(!live)return;
+      preparedFrames.current=colorFrames;
+      onPreviewsReady();
+      invalidate();
+    };
+    if(entries.every(entry=>cachedFifthPreview(entry)))ready();
+    else void warmFifthPreviews(entries,24).then(ready);
     let frame=0;
     const upload=()=>{
       const start=performance.now();
@@ -191,8 +200,8 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       if(sourceCache.current.size<entries.length && (transit.current.active || entries.some(entry=>!sourceCache.current.has(entry.image)&&cachedFifthPreview(entry))))frame=requestAnimationFrame(upload);
     };
     frame=requestAnimationFrame(upload);
-    return()=>cancelAnimationFrame(frame);
-  },[colorFrames,prepareImage,transit]);
+    return()=>{live=false;cancelAnimationFrame(frame);};
+  },[colorFrames,prepareImage,transit,invalidate,onPreviewsReady]);
   const getImage=(entry:Case)=>{
     const prepared=sourceCache.current.get(entry.image);
     if(prepared)return prepared;
@@ -234,8 +243,8 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   useFrame((_,delta)=>{
     const dt=Math.min(.05,delta);
     const state=input.current;
-    if(transit.current.active){
-      invalidate();
+    if(transit.current.active||preparedFrames.current!==colorFrames){
+      if(transit.current.active)invalidate();
       if(root.current)root.current.dataset.fifthState=JSON.stringify({count:frames.length,branches:8,active:null,
         archiveId:null,unfold:0,destination:null,interactive:false});
       return;
@@ -458,6 +467,8 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
   const [pinned,setPinned]=useState<string|null>(null),[keywordHover,setKeywordHover]=useState<string|null>(null);
   const settled=useCallback(()=>setReordering(false),[]);
   const [arrived,setArrived]=useState(false);
+  const [previewsReady,setPreviewsReady]=useState(false);
+  const markPreviewsReady=useCallback(()=>setPreviewsReady(true),[]);
   useLayoutEffect(()=>{root.current?.scrollTo({top:0,behavior:'auto'});},[mode,items]);
   const [previewSettingsOpen,setPreviewSettingsOpen]=useState(false);
   const settingsOpen=useRef(false);settingsOpen.current=previewSettingsOpen;
@@ -473,7 +484,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     previousItems.current=items;
     transit.current={active:!anchor?.direct,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE};
     input.current={x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0};
-    setArrived(!!anchor?.direct);
+    setArrived(!!anchor?.direct);setPreviewsReady(false);
     if(preview)setPreview(null);requestedPreview.current=null;
     if(previewSettingsOpen)setPreviewSettingsOpen(false);
   }
@@ -531,15 +542,18 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       dpr={[1,1.25]} gl={{antialias:true,powerPreference:'high-performance'}}>
       {items&&anchor&&<>
         {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} onCovered={onCovered} onArrived={finishTransit}/>}
-        <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
+        <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} onPreviewsReady={markPreviewsReady} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
       </>}
     </Canvas>}
     {open&&<>
+    {arrived&&!previewsReady&&<div className="fifth-preview-loading" role="status" aria-label="正在准备五维空间图片">
+      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt=""/></div>
+    </div>}
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}
       onInteract={leaveScene}
       onChange={value=>{if(value!==clueScale){setReordering(true);setPinned(null);setKeywordHover(null);setUnresolvedOpen(false);setClueScale(value);}}}/>}
-      mode={mode} busy={reordering} arrived={arrived}
+      mode={mode} busy={reordering} arrived={arrived&&previewsReady}
       settingsOpen={previewSettingsOpen} onSettings={()=>setPreviewSettingsOpen(value=>!value)} onBack={onClose}
       onInteract={leaveScene}
       onMode={value=>{if(mode!==value){setReordering(true);setPinned(null);setKeywordHover(null);setMode(value);setPreviewSettingsOpen(false);}}}
