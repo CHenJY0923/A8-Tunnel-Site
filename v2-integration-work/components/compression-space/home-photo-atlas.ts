@@ -18,11 +18,5 @@ export async function homePhoto(id: string) {
   if (!rectangle) return null;
   const [x, y, width, height] = rectangle;
   const image = await preloadHomePhotos();
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.drawImage(image, x, y, width, height, 0, 0, width, height);
-  return { image: canvas, aspect: width / height };
+  return { image, x, y, width, height };
 }

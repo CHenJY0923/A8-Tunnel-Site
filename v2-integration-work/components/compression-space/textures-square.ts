@@ -3,7 +3,8 @@ import {cachedFifthPreview,loadTunnelPreview,loadFifthPreview} from './fifth-pre
 import {homePhoto} from './home-photo-atlas';
 import { SPACE, type Case } from './model-square';
 export type Pictures = { color: THREE.Texture; label: THREE.Texture;
-  stripColor: THREE.Texture; labelFraction: number; aspect:number };
+  stripColor: THREE.Texture; labelFraction: number; aspect:number;
+  region?: {uv: THREE.Vector4;width:number;height:number} };
 const cache = new Map<string, Promise<Pictures>>();
 const waiting: (()=>void)[] = []; let active = 0;
 function enqueue(run: ()=>void, entrance:boolean) {
@@ -58,21 +59,34 @@ function caseLabel(id:string,anisotropy:number){
 
 // Share the small first pass across repeated stations until the wall photo arrives.
 const drafts=new Map<string,Promise<Pictures>>();
+const atlasTextures=new WeakMap<HTMLImageElement,THREE.Texture>();
+function draftTexture(image:HTMLImageElement) {
+  const texture=new THREE.Texture(image);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.generateMipmaps=true;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
+
 export function draftPictures(entry:Case){
   const key=entry.id+'|'+entry.image;
   let draft=drafts.get(key);
   if(!draft){
-    const cached=cachedFifthPreview(entry);
-    const initial=cached?Promise.resolve(cached):homePhoto(entry.id).catch(()=>null).then(photo=>photo??loadFifthPreview(entry));
-    draft=initial.then(({image,aspect})=>{
-      const color=new THREE.Texture(image);
-      color.colorSpace=THREE.SRGBColorSpace;
-      // Dense wall photos often project to a few pixels at an oblique angle.
-      // Filter their smaller mip levels to keep details from shimmering.
-      color.generateMipmaps=true;
-      color.minFilter=THREE.LinearMipmapLinearFilter;
-      color.needsUpdate=true;
-      return {color,stripColor:color,label:caseLabel(entry.id,1),labelFraction:.08,aspect};
+    const label=()=>caseLabel(entry.id,1);
+    draft=homePhoto(entry.id).catch(()=>null).then(async photo=>{
+      if(!photo){
+        const {image,aspect}=cachedFifthPreview(entry)??await loadFifthPreview(entry);
+        const color=draftTexture(image);
+        return {color,stripColor:color,label:label(),labelFraction:.08,aspect};
+      }
+      const {image,x,y,width,height}=photo;
+      let color=atlasTextures.get(image);
+      if(!color){color=draftTexture(image);atlasTextures.set(image,color);}
+      const imageWidth=image.naturalWidth,imageHeight=image.naturalHeight;
+      const uv=new THREE.Vector4((x+.5)/imageWidth,1-(y+height-.5)/imageHeight,
+        (width-1)/imageWidth,(height-1)/imageHeight);
+      return {color,stripColor:color,label:label(),labelFraction:.08,aspect:width/height,region:{uv,width,height}};
     }).catch(()=>pictures(entry,false,1,false));
     drafts.set(key,draft);
   }

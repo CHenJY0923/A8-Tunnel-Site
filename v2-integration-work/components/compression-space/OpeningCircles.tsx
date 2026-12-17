@@ -5,7 +5,7 @@ import { createOpeningRenderer,fly } from './opening-gradient';
 const MOTION_PREFERENCE = '(prefers-reduced-motion: reduce)';
 const ENTRY_DURATION = 1050;
 const REDUCED_ENTRY_DURATION = 200;
-const HANDOFF_LIMIT = 2800;
+const HANDOFF_LIMIT = 2450;
 const PIXELS_PER_WHEEL_STEP = 100;
 const WHEEL_BURST_GAP = 80;
 const LETTER_PAIR_INTERVAL = 42;

@@ -52,13 +52,15 @@ uniform sampler2D uColor, uLabel;
 uniform float uHover, uLabelFraction, uStripHighlight, uContentSquash;
 uniform vec3 uStripTint;
 uniform vec2 uImageFit;
+uniform vec4 uPhotoRegion;
 uniform float uLabelWidth;
 varying vec2 vUv;
 void main() {
   // Squeeze the image content ahead of the sheet's geometric narrowing.
   // The 0/1 UV endpoints stay fixed, so neither physical edge changes speed.
   vec2 imageUv=vec2(vUv.x-0.14*uContentSquash*sin(6.2831853*vUv.x),vUv.y);
-  vec3 source=texture2D(uColor,(imageUv-.5)*uImageFit+.5).rgb;
+  vec2 fittedUv=(imageUv-.5)*uImageFit+.5;
+  vec3 source=texture2D(uColor,uPhotoRegion.xy+fittedUv*uPhotoRegion.zw).rgb;
   // Every archive image is shown at the same colour saturation in dark mode
   // that an opened image previously reached on hover. Day mode keeps the
   // existing grayscale-to-colour hover transition.
@@ -82,7 +84,7 @@ void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.
 const ignoreRay:THREE.Mesh['raycast']=()=>{};
 function shader(shared:Shared) {
   return new THREE.ShaderMaterial({ uniforms:{...shared,
-    uColor:{value:null},uLabel:{value:null},uLabelFraction:{value:0.1},uLabelWidth:{value:1},uImageFit:{value:new THREE.Vector2(1,1)},
+    uColor:{value:null},uLabel:{value:null},uLabelFraction:{value:0.1},uLabelWidth:{value:1},uImageFit:{value:new THREE.Vector2(1,1)},uPhotoRegion:{value:new THREE.Vector4(0,0,1,1)},
     uHover:{value:0},uStripHighlight:{value:0},uContentSquash:{value:0},
     uStripTint:{value:new THREE.Color('#fff200')}}, vertexShader:imageVertex,fragmentShader:imageFragment,
     side:THREE.DoubleSide,depthWrite:true,depthTest:true,toneMapped:false,
@@ -93,14 +95,14 @@ function shader(shared:Shared) {
 const flatPanel=new THREE.PlaneGeometry(1,1);
 flatPanel.computeBoundingSphere();
 
-function PanelBatch({children,complete}:{children:React.ReactElement[];complete:MutableRefObject<boolean>}){
+function PanelBatch({children,complete,preparing}:{children:React.ReactElement[];complete:MutableRefObject<boolean>;preparing:boolean}){
   const [limit,setLimit]=useState(40);
   useEffect(()=>{
     complete.current=limit>=children.length;
     if(complete.current)return;
-    const frame=requestAnimationFrame(()=>setLimit(n=>n+48));
+    const frame=requestAnimationFrame(()=>setLimit(n=>n+(preparing?96:48)));
     return ()=>cancelAnimationFrame(frame);
-  },[limit,children.length,complete]);
+  },[limit,children.length,complete,preparing]);
   return <>{children.slice(0,limit)}</>;
 }
 
@@ -205,6 +207,8 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     }
     batch.visible++;
     material.uniforms.uColor.value=maps.color;
+    if(maps.region)material.uniforms.uPhotoRegion.value.copy(maps.region.uv);
+    else material.uniforms.uPhotoRegion.value.set(0,0,1,1);
     material.uniforms.uLabel.value=maps.label;
     const side=track.transfer?(p.x<0?-1:1):track.side;
     const layer=p.phase==='compressed'?3:side<0?1:2;
@@ -303,7 +307,7 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     group.current.userData.height=p.height;
     group.current.userData.depth=renderDepth;
     group.current.userData.width=p.width;
-    group.current.userData.textureSize=maps?[maps.color.image.width,maps.color.image.height]:null;
+    group.current.userData.textureSize=maps.region?[maps.region.width,maps.region.height]:[maps.color.image.width,maps.color.image.height];
   });
   const click=(e:ThreeEvent<MouseEvent>)=>{
     e.stopPropagation();if(motion.current.dragging || Math.abs(e.delta)>6)return;
@@ -811,7 +815,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     <ScaleSigns motion={motion} l={l} modeMix={modeMix} origin={denseOrigin}/>
     {sites.map(site=><WallAnomaly key={site.id} site={site} motion={motion} l={l} modeMix={modeMix} views={views}
       origin={denseOrigin} rightProgress={rightProgress} onEnter={enterAnomaly}/>)}
-    <PanelBatch complete={allPanelsMounted}>{panels.map(track=>
+    <PanelBatch complete={allPanelsMounted} preparing={preparing}>{panels.map(track=>
       <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index}
         track={track} rings={plan.rings} motion={motion} shared={shared} views={views} l={l} modeMix={modeMix}
         rightProgress={rightProgress} denseOrigin={denseOrigin} horizontalPhase={horizontalPhase}
