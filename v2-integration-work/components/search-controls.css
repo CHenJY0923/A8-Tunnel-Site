@@ -123,3 +123,19 @@
 }
 .search-app[data-theme] .search-filter-chips button{padding:6px 8px}
 .search-app[data-theme] .search-filter-group + .search-filter-group{margin-top:14px;padding-top:14px}
+
+.search-app[data-theme] .search-filter-toggle[data-filtering] {
+  background: #fff200;
+  border-color: #fff200;
+  color: #191919;
+}
+.search-related-previews {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.search-app .search-common-clues:not(:empty) {
+  max-width: min(700px, calc(100% - 2 * var(--edge)));
+  line-height: 1.45;
+}

@@ -102,6 +102,7 @@ const categories = [
 ] as const;
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 const NO_RAYCAST: THREE.Mesh['raycast'] = () => undefined;
+const REFLOW_MS = 720;
 const CLOSE_DURATION_SECONDS = 0.42;
 
 const CAMERA_FOV = 52;
@@ -307,6 +308,17 @@ function usePlaneMotion({
   ), [seed]);
   const desiredPosition = useMemo(() => new THREE.Vector3(), []);
   const view = useMemo(()=>new THREE.Vector3(),[]);
+  const inverseParent = useMemo(() => new THREE.Quaternion(), []);
+  const motion = useMemo(() => ({
+    layout: null as SearchLayout | null,
+    pose: new THREE.Vector2(),
+    from: new THREE.Vector2(),
+    fromDepth: 1,
+    fromWidth: 0,
+    fromHeight: 0,
+    fromFade: 0,
+    startedAt: -Infinity,
+  }), []);
   const parentQuaternion = useMemo(() => new THREE.Quaternion(), []);
   const cameraQuaternion = useMemo(() => new THREE.Quaternion(), []);
   const localQuaternion = useMemo(() => new THREE.Quaternion(), []);
@@ -316,22 +328,18 @@ function usePlaneMotion({
     if (!mesh) return;
     const elapsed = Math.max(0, (performance.now() - stateStartedAt.current) / 1000);
     let visibleScale = target ? 1 : 0;
-    let snapPosition = false;
 
     if (state === 'initial') {
       visibleScale = 0;
       desiredPosition.copy(origin);
-      snapPosition = true;
     } else if (state === 'introImage') {
       visibleScale = entry.id === introId ? 1 : 0;
       desiredPosition.set(0, 0, 0);
-      snapPosition = true;
     } else if (state === 'expanding' && target) {
       const delay = target.order * 0.00072;
       const progress = easeOutCubic(THREE.MathUtils.clamp((elapsed - delay) / .40, 0, 1));
       desiredPosition.set(...target.position).lerp(origin, 1 - progress);
       visibleScale = entry.id === introId ? 1 : progress;
-      snapPosition = true;
     } else if (target) {
       desiredPosition.set(...target.position);
     }
@@ -349,33 +357,91 @@ function usePlaneMotion({
       p.z+=period*Math.round((centre.z-p.z)/period);
       const edge=Math.max(Math.abs(p.x-centre.x),Math.abs(p.y-centre.y),Math.abs(p.z-centre.z));
       fade=1-THREE.MathUtils.smoothstep(edge,period*.42,period*.5);
-      snapPosition=true;
     }
-    if (target || state === 'initial' || state === 'introImage') {
-      if (snapPosition) mesh.position.copy(desiredPosition);
-      else {
-        mesh.position.x = THREE.MathUtils.damp(mesh.position.x, desiredPosition.x, state === 'reforming' ? 7 : 10, delta);
-        mesh.position.y = THREE.MathUtils.damp(mesh.position.y, desiredPosition.y, state === 'reforming' ? 7 : 10, delta);
-        mesh.position.z = THREE.MathUtils.damp(mesh.position.z, desiredPosition.z, state === 'reforming' ? 7 : 10, delta);
+    const parent = mesh.parent;
+    if (!parent) return;
+    parentQuaternion.copy(parent.quaternion);
+    inverseParent.copy(parentQuaternion).invert();
+
+    const layout = parent.userData.layout as SearchLayout;
+    const now = performance.now();
+    const depth = Math.max(.05, -view.z);
+    const edgeY = Math.tan(CAMERA_FOV * Math.PI / 360);
+    const edgeX = edgeY * (camera as THREE.PerspectiveCamera).aspect;
+    const last = motion.pose;
+    if (motion.layout !== layout) {
+      if (motion.layout && state !== 'initial' && state !== 'introImage' && state !== 'expanding') {
+        motion.from.copy(last);
+        motion.fromDepth = depth;
+        motion.fromWidth = mesh.scale.x / depth;
+        motion.fromHeight = mesh.scale.y / depth;
+        const wasOnScreen = Math.abs(last.x) < edgeX + motion.fromWidth / 2
+          && Math.abs(last.y) < edgeY + motion.fromHeight / 2;
+        motion.fromFade = mesh.visible && wasOnScreen ? mesh.userData.fade : 0;
+        motion.startedAt = now;
       }
+      motion.layout = layout;
     }
 
-    mesh.scale.x = THREE.MathUtils.damp(mesh.scale.x, dimensions[0] * visibleScale, 10, delta);
-    mesh.scale.y = THREE.MathUtils.damp(mesh.scale.y, dimensions[1] * visibleScale, 10, delta);
-    mesh.scale.z = 1;
-
-    if(mesh.parent){
-      parentQuaternion.copy(mesh.parent.quaternion);
-      view.copy(mesh.position).applyQuaternion(parentQuaternion).add(mesh.parent.position);
-      view.applyMatrix4(camera.matrixWorldInverse);
+    view.copy(desiredPosition).applyQuaternion(parentQuaternion).add(parent.position);
+    view.applyMatrix4(camera.matrixWorldInverse);
+    if (period) {
+      fade *= THREE.MathUtils.smoothstep(-view.z, 2.6, 5.6) * (1 - THREE.MathUtils.smoothstep(-view.z, 25, 32));
     }
-    mesh.userData.entryId=entry.id;
-    mesh.userData.view=view;
-    if(period)fade*=THREE.MathUtils.smoothstep(-view.z,2.6,5.6)*(1-THREE.MathUtils.smoothstep(-view.z,25,32));
-    mesh.userData.fade=selected?1:fade;
-    mesh.visible=selected||(-view.z>.05&&fade>.01&&mesh.scale.x>.005);
-    mesh.userData.interactive=mesh.visible && !!target;
-    mesh.userData.hovered=hovered && mesh.userData.interactive;
+    if (!target) fade = 0;
+
+    const duration = parent.userData.reducedMotion ? 0 : REFLOW_MS;
+    const progress = duration ? Math.min((now - motion.startedAt) / duration, 1) : 1;
+    const endDepth = Math.max(.05, -view.z);
+    const endWidth = dimensions[0] / endDepth;
+    const endHeight = dimensions[1] / endDepth;
+    const x = view.x / endDepth;
+    const y = view.y / endDepth;
+    const endsOnScreen = -view.z > .05 && fade > .01
+      && Math.abs(x) < edgeX + endWidth / 2 && Math.abs(y) < edgeY + endHeight / 2;
+    const isMoving = progress < 1 && (motion.fromFade > .01 || endsOnScreen);
+    if (isMoving) {
+      // Interpolate the visible centre and size in screen space so resetting
+      // the navigation transform never teleports a card through the camera.
+      const side = Math.sign(motion.from.x || x || (seed % 2 ? 1 : -1));
+      const t = easeInOutCubic(progress);
+      const fromOnScreen = motion.fromFade > .01;
+      const fromWidth = fromOnScreen ? motion.fromWidth : endWidth * .7;
+      const fromHeight = fromOnScreen ? motion.fromHeight : endHeight * .7;
+      const toWidth = endsOnScreen ? endWidth : fromWidth * .8;
+      const toHeight = endsOnScreen ? endHeight : fromHeight * .8;
+      const moveDepth = THREE.MathUtils.lerp(fromOnScreen ? motion.fromDepth : endDepth, endsOnScreen ? endDepth : motion.fromDepth, t);
+      const fromX = fromOnScreen ? motion.from.x : Math.sign(x || side) * (edgeX + fromWidth / 2 + .03);
+      const fromY = fromOnScreen ? motion.from.y : y;
+      const endX = endsOnScreen ? x : side * (edgeX + toWidth / 2 + .04);
+      const endY = endsOnScreen ? y : motion.from.y + .06;
+      view.set(
+        THREE.MathUtils.lerp(fromX, endX, t) * moveDepth,
+        THREE.MathUtils.lerp(fromY, endY, t) * moveDepth,
+        -moveDepth,
+      );
+      fade = THREE.MathUtils.lerp(motion.fromFade, endsOnScreen ? fade : 0, t);
+      mesh.position.copy(view).applyMatrix4(camera.matrixWorld).sub(parent.position).applyQuaternion(inverseParent);
+      mesh.scale.set(
+        THREE.MathUtils.lerp(fromWidth, toWidth, t) * moveDepth,
+        THREE.MathUtils.lerp(fromHeight, toHeight, t) * moveDepth,
+        1,
+      );
+    } else {
+      if (target || state === 'initial' || state === 'introImage') mesh.position.copy(desiredPosition);
+      mesh.scale.x = THREE.MathUtils.damp(mesh.scale.x, dimensions[0] * visibleScale, 10, delta);
+      mesh.scale.y = THREE.MathUtils.damp(mesh.scale.y, dimensions[1] * visibleScale, 10, delta);
+      // Capture the position actually drawn, including the intro pose.
+      view.copy(mesh.position).applyQuaternion(parentQuaternion).add(parent.position).applyMatrix4(camera.matrixWorldInverse);
+    }
+
+    last.set(view.x / Math.max(.05, -view.z), view.y / Math.max(.05, -view.z));
+    mesh.userData.entryId = entry.id;
+    mesh.userData.view = view;
+    mesh.userData.fade = selected ? 1 : fade;
+    mesh.visible = selected || (-view.z > .05 && fade > .01 && mesh.scale.x > .005);
+    mesh.userData.interactive = mesh.visible && !!target && progress >= 1;
+    mesh.userData.hovered = hovered && mesh.userData.interactive;
     if(!mesh.visible)return;
     camera.getWorldQuaternion(cameraQuaternion);
     localQuaternion.copy(parentQuaternion).invert().multiply(cameraQuaternion);
@@ -492,7 +558,9 @@ function ImageArchivePlane({
       : 0;
     const keepSelectedOnTop = selected
       && (detailActive || (state === 'closing' && closingProgress < 1));
-    material.uniforms.uFade.value=THREE.MathUtils.lerp(material.uniforms.uFade.value,1,material.uniforms.uSaturation.value);
+    if (mesh?.userData.interactive) {
+      material.uniforms.uFade.value = THREE.MathUtils.lerp(material.uniforms.uFade.value, 1, material.uniforms.uSaturation.value);
+    }
     material.depthTest = !keepSelectedOnTop;
   });
 
@@ -648,7 +716,7 @@ const ArchivePlane = memo(function ArchivePlane(props: {
 });
 
 function SphereGroup({
-  note,preview,night,archive,
+  note,preview,night,archive,reducedMotion,
   layout,
   state,
   introId,
@@ -659,9 +727,10 @@ function SphereGroup({
   canActivate,
   onOpen,
 }: {
-  preview:MutableRefObject<HTMLImageElement|null>;
+  preview:MutableRefObject<HTMLDivElement|null>;
   note:MutableRefObject<HTMLSpanElement|null>;
   night:boolean;
+  reducedMotion:boolean;
   archive: Archive;
   layout: SearchLayout;
   state: InteractionState;
@@ -674,13 +743,29 @@ function SphereGroup({
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  useEffect(()=>{
-    const c=controlRef.current;
-    c.offset.set(0,0,0);
-    c.yaw=c.pitch=0;
-    c.targetOffset.set(0,0,0);
-    c.targetYaw=c.targetPitch=c.velocityYaw=c.velocityPitch=0;
-  },[layout,controlRef]);
+  const previousMode = useRef(layout.mode);
+  const fieldView = useMemo(() => ({ yaw: 0, pitch: 0, offset: new THREE.Vector3() }), []);
+  useEffect(() => {
+    const control = controlRef.current;
+    if (layout.mode === 'flat') {
+      if (previousMode.current === 'field') {
+        fieldView.yaw = control.yaw;
+        fieldView.pitch = control.pitch;
+        fieldView.offset.copy(control.offset);
+      }
+      control.offset.set(0, 0, 0);
+      control.yaw = control.pitch = 0;
+    } else if (previousMode.current === 'flat') {
+      control.offset.copy(fieldView.offset);
+      control.yaw = fieldView.yaw;
+      control.pitch = fieldView.pitch;
+    }
+    control.targetOffset.copy(control.offset);
+    control.targetYaw = control.yaw;
+    control.targetPitch = control.pitch;
+    control.velocityYaw = control.velocityPitch = 0;
+    previousMode.current = layout.mode;
+  }, [layout, controlRef, fieldView]);
   const centre=useMemo(()=>new THREE.Vector3(),[]);
   const inverse=useMemo(()=>new THREE.Quaternion(),[]);
   const [loadedCount, setLoadedCount] = useState(30);
@@ -752,13 +837,15 @@ function SphereGroup({
       centre.set(0,0,-FORWARD_CENTRE).applyQuaternion(inverse.copy(group.quaternion).invert()).sub(control.offset);
     }
     group.userData.centre=centre;
+    group.userData.layout = layout;
+    group.userData.reducedMotion = reducedMotion;
     group.userData.period=layout.period;
     group.userData.night=night;
     group.position.copy(control.offset).applyQuaternion(group.quaternion);
   },-1);
 
   return <>
-    <CaseLinks preview={preview} note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady}/>
+    <CaseLinks preview={preview} note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady && layout.mode === 'field'}/>
     <group ref={groupRef}>
       {loadOrder.slice(0, loadedCount).map((entry) => (
         <Suspense key={entry.id} fallback={null}>
@@ -1125,7 +1212,7 @@ export default function ArchiveSearch({
     tunnelTypes: new Set(optionSets.tunnelTypes.map((item) => item.id)),
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
-  const preview=useRef<HTMLImageElement>(null);
+  const preview=useRef<HTMLDivElement>(null);
   const note=useRef<HTMLSpanElement>(null);
   const [night,setNight] = useState(() => {
     try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
@@ -1142,7 +1229,7 @@ export default function ArchiveSearch({
     tags: initialFilters.tags.filter((value) => allowed.tags.has(value)),
   }));
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [filtersHovered,setFiltersHovered]=useState(false);
+  const [filterMode, setFilterMode] = useState(() => Object.values(filters).some(values => values.length > 0));
   const [state, setState] = useState<InteractionState>('initial');
   const [selected, setSelected] = useState<SelectedEntry | null>(null);
   const [viewportAspect, setViewportAspect] = useState(() => typeof window === 'undefined' ? 16 / 9 : window.innerWidth / Math.max(1, window.innerHeight));
@@ -1223,10 +1310,11 @@ export default function ArchiveSearch({
     return haystack.includes(searchTerm);
   }), [archive.entries, filters, searchTerm]);
   const matchingSignature = useMemo(() => matchingEntries.map((entry) => entry.id).sort().join('|'), [matchingEntries]);
-  const flat=activeFilterCount>0 || !!searchTerm;
+  const flat = filterMode || !!searchTerm;
   const layout = useMemo(() => buildLayout(matchingEntries, viewportAspect,flat), [matchingEntries, viewportAspect,flat]);
   const introId = useMemo(() => matchingEntries.find((entry) => entry.image)?.id ?? matchingEntries[0]?.id ?? null, [matchingEntries]);
-  const previousSignatureRef = useRef(matchingSignature);
+  const layoutSignature = (flat ? "flat:" : "field:") + matchingSignature;
+  const previousSignatureRef = useRef(layoutSignature);
 
   useEffect(() => {
     const introDelay = reducedMotion ? 0 : 80;
@@ -1243,13 +1331,13 @@ export default function ArchiveSearch({
   }, [reducedMotion, transitionTo]);
 
   useEffect(() => {
-    if (previousSignatureRef.current === matchingSignature) return;
-    previousSignatureRef.current = matchingSignature;
+    if (previousSignatureRef.current === layoutSignature) return;
+    previousSignatureRef.current = layoutSignature;
     if (controlsLocked) return;
     const reformTimer = setTimeout(() => transitionTo('reforming'), 0);
-    const browseTimer = setTimeout(() => transitionTo('sphereBrowsing'), reducedMotion ? 120 : 540);
+    const browseTimer = setTimeout(() => transitionTo('sphereBrowsing'), reducedMotion ? 0 : REFLOW_MS);
     return ()=>{clearTimeout(reformTimer);clearTimeout(browseTimer);};
-  }, [controlsLocked, matchingSignature, reducedMotion, transitionTo]);
+  }, [controlsLocked, layoutSignature, reducedMotion, transitionTo]);
 
   useEffect(() => () => {
     timersRef.current.forEach(clearTimeout);
@@ -1305,7 +1393,14 @@ export default function ArchiveSearch({
   const clearAll = () => {
     if (controlsLocked) return;
     setQuery('');
+    setDebouncedQuery('');
     setFilters({ types: [], functions: [], tunnelTypes: [], tags: [] });
+  };
+
+  const exitFilters = () => {
+    clearAll();
+    setFiltersOpen(false);
+    setFilterMode(false);
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1376,7 +1471,7 @@ export default function ArchiveSearch({
   };
 
   return (
-    <main data-theme={night?"night":"day"} className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
+    <main data-theme={night?"night":"day"} data-layout={layout.mode} className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
       <button type="button" className="search-theme" aria-pressed={night}
         aria-label={night?'切换到白天模式':'切换到黑夜模式'} title={night?'白天模式':'黑夜模式'}
         onClick={()=>setNight(value=>!value)}>{night?<Moon/>:<Sun/>}</button>
@@ -1398,7 +1493,7 @@ export default function ArchiveSearch({
             }}
           />
           <SphereGroup
-            preview={preview} note={note} night={night} archive={archive}
+            preview={preview} note={note} night={night} archive={archive} reducedMotion={reducedMotion}
             layout={layout}
             state={sceneState}
             introId={introId}
@@ -1430,25 +1525,29 @@ export default function ArchiveSearch({
       </div>
 
       {filtersMounted && (
-        <div className="search-filter-drawer"
-          onPointerEnter={event=>{if(event.pointerType==='mouse')setFiltersHovered(true);}}
-          onPointerLeave={()=>setFiltersHovered(false)}
-          onFocusCapture={()=>setFiltersHovered(true)}
-          onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setFiltersHovered(false);}}
-          onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setFiltersOpen(false);setFiltersHovered(false);}}}>
+        <div className="search-filter-drawer" onKeyDown={event => {
+          if (event.key === 'Escape' && filtersOpen) {
+            event.stopPropagation();
+            setFiltersOpen(false);
+          }
+        }}>
           <button
             className="search-filter-toggle"
             type="button"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            aria-expanded={filtersOpen||filtersHovered}
+            onClick={() => {
+              setFilterMode(true);
+              setFiltersOpen(open => !open);
+            }}
+            aria-expanded={filtersOpen}
+            data-filtering={filterMode || undefined}
             aria-controls="search-filter-panel"
             disabled={controlsLocked}
           >
             <SlidersHorizontal aria-hidden="true"/><span>筛选{activeFilterCount ? ` · ${activeFilterCount}` : ''}</span>
           </button>
-          <aside id="search-filter-panel" className={`search-filters${filtersOpen||filtersHovered ? ' is-open' : ''}${controlsLocked ? ' is-locked' : ''}`} aria-label="档案筛选" aria-hidden={!filtersOpen&&!filtersHovered}
-            ref={node=>{if(node)node.inert=!filtersOpen&&!filtersHovered;}}>
-            <div className="search-filter-drawer-heading"><span>筛选案例</span><button type="button" aria-label="收起筛选" onClick={()=>{setFiltersOpen(false);setFiltersHovered(false);}}><X aria-hidden="true"/></button></div>
+          <aside id="search-filter-panel" className={`search-filters${filtersOpen ? ' is-open' : ''}${controlsLocked ? ' is-locked' : ''}`} aria-label="档案筛选" aria-hidden={!filtersOpen}
+            ref={node=>{if(node)node.inert=!filtersOpen;}}>
+            <div className="search-filter-drawer-heading"><span>筛选案例</span><button type="button" aria-label="清空并退出筛选" title="清空并退出筛选" onClick={exitFilters}><X aria-hidden="true"/></button></div>
             <FilterGroup title="类型" options={optionSets.types} selected={filters.types} onToggle={(value) => updateFilter('types', value)} onClear={() => clearGroup('types')} />
             <FilterGroup title="隧道功能" options={optionSets.functions} selected={filters.functions} onToggle={(value) => updateFilter('functions', value)} onClear={() => clearGroup('functions')} />
             <FilterGroup title="隧道类型" options={optionSets.tunnelTypes} selected={filters.tunnelTypes} onToggle={(value) => updateFilter('tunnelTypes', value)} onClear={() => clearGroup('tunnelTypes')} />
@@ -1461,7 +1560,9 @@ export default function ArchiveSearch({
       {matchingEntries.length === 0 && (browseReady || state === 'reforming') && (
         <div className="search-no-results"><strong>没有符合条件的案例</strong><button type="button" onClick={clearAll}>清空搜索与筛选</button></div>
       )}
-      <img ref={preview} className="search-related-preview" hidden alt=""/>
+      <div ref={preview} className="search-related-previews" hidden>
+        {[0, 1, 2].map(index => <img className="search-related-preview" hidden alt="" key={index}/>)}
+      </div>
       <span ref={note} className="search-common-clues"/>
       <div className="search-hud">
         <span>{flat?(layout.scroll?'上下滚动 / 点击案例':'点击案例'):'拖动旋转 / 滚轮前进或后退 / 点击案例'}</span>

@@ -37,84 +37,110 @@ function crosses(a:Segment,b:Segment){
   return t>0&&t<1&&u>0&&u<1;
 }
 
-function pairs(cards:Card[],size:{width:number;height:number},previous:Map<string,number>,flat:boolean){
-  const candidates:Segment[]=[];
-  const max=Math.min(230,size.width*.42,size.height*.32);
-  for(let i=0;i<cards.length;i++){
-    const a=cards[i];
-    for(let j=i+1;j<cards.length;j++){
-      const b=cards[j];
-      const hot=a.hot||b.hot;
-      if(!hot&&(flat||Math.abs(a.z-b.z)>13))continue;
-      const vx=b.x-a.x,vy=b.y-a.y;
-      const gapX=Math.abs(vx)-a.w-b.w,gapY=Math.abs(vy)-a.h-b.h;
-      if(Math.max(gapX,gapY)<(hot?6:24))continue;
-      const clues=commonClues(a.entry,b.entry);
-      if(hot&&!clues.length){
-        const tag=a.entry.tags.find(t=>b.entry.tags.includes(t));
-        const type=a.entry.tunnelTypes?.find(t=>b.entry.tunnelTypes?.includes(t));
-        if(tag||type)clues.push((tag||type)!);
+type RelatedCase = { entry: Case; clues: string[] };
+
+const MAX_RELATED_CASES = 3;
+
+// Rank once from catalogue metadata. Scrolling can change how a destination
+// is drawn, but its ID and the reason for the link stay the same.
+function buildRelations(entries: Case[]) {
+  const frequency = new Map<string, number>();
+  for (const entry of entries) {
+    for (const tag of entry.tags) frequency.set(tag, (frequency.get(tag) ?? 0) + 1);
+  }
+  return new Map(entries.map(source => {
+    const ranked = entries.flatMap(entry => {
+      if (entry.id === source.id) return [];
+      const tags = source.tags.filter(tag => entry.tags.includes(tag));
+      const sharedType = source.tunnelTypes?.find(type => entry.tunnelTypes?.includes(type));
+      if (!tags.length && !sharedType) return [];
+      const clues = sharedType ? [...tags, sharedType] : tags;
+      const rarity = tags.reduce((sum, tag) => sum + 1 / (frequency.get(tag) ?? 1), 0);
+      const score = tags.length * 2 + Number(!!sharedType) + rarity;
+      return [{entry, clues, score}];
+    }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
+    const strong = ranked.filter(match => match.clues.length >= 2);
+    return [source.id, (strong.length ? strong : ranked.slice(0, 1)).slice(0, MAX_RELATED_CASES)];
+  }));
+}
+
+function makeSegment(a: Card, b: Card, clues: string[], score = 0): Segment | undefined {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const edge = (card: Card) => Math.min((card.w + 2) / Math.abs(vx), (card.h + 2) / Math.abs(vy));
+  const from = edge(a);
+  const to = 1 - edge(b);
+  if (to <= from) return;
+  const x = a.x + vx * from;
+  const y = a.y + vy * from;
+  const dx = vx * (to - from);
+  const dy = vy * (to - from);
+  return {
+    a, b, x, y, dx, dy, length: Math.hypot(dx, dy), score,
+    label: clues.join(' · '),
+    key: [a.entry.id, b.entry.id].sort().join('|'),
+  };
+}
+
+function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limit: number, maxLength: number) {
+  const byId = new Map(cards.map(card => [card.entry.id, card]));
+  const candidates: Segment[] = [];
+  for (const a of cards) {
+    for (const match of relations.get(a.entry.id) ?? []) {
+      const b = byId.get(match.entry.id);
+      if (!b || Math.abs(a.z - b.z) > 13) continue;
+      const segment = makeSegment(a, b, match.clues);
+      if (!segment || segment.length < 22 || segment.length > maxLength) continue;
+      if (!cards.some(card => card !== a && card !== b && intersects(segment, card))) {
+        candidates.push(segment);
       }
-      if(!clues.length)continue;
-      const edge=(r:Card)=>Math.min((r.w+2)/Math.abs(vx),(r.h+2)/Math.abs(vy));
-      const from=edge(a),to=1-edge(b);
-      const x=a.x+vx*from,y=a.y+vy*from,dx=vx*(to-from),dy=vy*(to-from);
-      const length=Math.hypot(dx,dy);
-      if(length<(hot?2:22)||length>(hot?Math.max(max,size.width*.53):max))continue;
-      const key=a.entry.id+'|'+b.entry.id;
-      const score=(length+Math.abs(a.z-b.z)*3+70)/(clues.length===2?2:1)*(previous.has(key) ? .83 : 1);
-      const s={a,b,x,y,dx,dy,length,key,label:clues.join(' · '),score};
-      if(!cards.some(c=>c!==a&&c!==b&&intersects(s,c)))candidates.push(s);
     }
   }
-  candidates.sort((a,b)=>Number(b.a.hot||b.b.hot)-Number(a.a.hot||a.b.hot)||a.score-b.score);
-  const chosen:Segment[]=[],used=new Set<Card>();
-  for(const edge of candidates){
-    if(used.has(edge.a)||used.has(edge.b)||chosen.some(s=>crosses(edge,s)))continue;
-    chosen.push(edge);used.add(edge.a);used.add(edge.b);
-    if(chosen.length===(size.width<650?3:6))break;
+  candidates.sort((a, b) => a.length - b.length);
+  const chosen: Segment[] = [];
+  const used = new Set<Card>();
+  for (const segment of candidates) {
+    if (used.has(segment.a) || used.has(segment.b) || chosen.some(other => crosses(segment, other))) continue;
+    chosen.push(segment);
+    used.add(segment.a);
+    used.add(segment.b);
+    if (chosen.length === limit) break;
   }
   return chosen;
 }
 
-// If the related case is off screen (including a single filtered result),
-// show a small, non-interactive preview of a real match beside the source.
-function previewLink(a:Card,cards:Card[],entries:Case[],size:{width:number;height:number},preview:HTMLImageElement){
-  let partner:Case|undefined,clues:string[]=[];
-  for(const entry of entries){
-    if(entry.id===a.entry.id)continue;
-    const tags=a.entry.tags.filter(t=>entry.tags.includes(t));
-    const type=a.entry.tunnelTypes?.find(t=>entry.tunnelTypes?.includes(t));
-    const shared=type?[...tags,type]:tags;
-    if(shared.length>clues.length){partner=entry;clues=shared;}
+function previewLink(source: Card, match: RelatedCase, cards: Card[], chosen: Segment[], size: {width: number; height: number}) {
+  const w = size.width < 650 ? 21 : 31;
+  const h = w * .76;
+  const header = size.width <= 800 ? 116 : 76;
+  let best: Segment | undefined;
+
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    const x = THREE.MathUtils.clamp(source.x + Math.cos(angle) * (source.w + w + 64), w + 8 - size.width / 2, size.width / 2 - w - 8);
+    const y = THREE.MathUtils.clamp(source.y + Math.sin(angle) * (source.h + h + 64), h + 48 - size.height / 2, size.height / 2 - h - header);
+    const target = { entry: match.entry, x, y, w, h, z: source.z, hot: false };
+    if (chosen.some(({b}) => Math.abs(b.x - x) < b.w + w + 5 && Math.abs(b.y - y) < b.h + h + 5)) continue;
+    const segment = makeSegment(source, target, match.clues);
+    if (!segment) continue;
+    const overlaps = cards.filter(card => card !== source && Math.abs(card.x - x) < card.w + w + 5 && Math.abs(card.y - y) < card.h + h + 5).length;
+    const intersections = chosen.filter(other => crosses(segment, other)).length;
+    segment.score = overlaps * 150 + intersections * 100 + Math.abs(48 - segment.length);
+    if (!best || segment.score < best.score) best = segment;
   }
-  if(!partner){preview.hidden=true;return;}
-  const src=cachedFifthPreview(partner)?.src||partner.image;
-  const w=size.width<650?24:34,h=w*.76;
-  const top=(size.width<=800?116:76)-size.height/2;
-  const sides=[1,-1].sort((i,j)=>(i-j)*a.x);
-  let best:Segment|undefined;
-  for(const horizontal of [true,false]){
-    for(const sign of sides){
-      const cx=THREE.MathUtils.clamp(a.x+(horizontal?sign*(a.w+w+52):0),w+10-size.width/2,size.width/2-w-10);
-      const cy=THREE.MathUtils.clamp(a.y+(horizontal?0:sign*(a.h+h+52)),h+48-size.height/2,-top-h);
-      const b={entry:partner,w,h,x:cx,y:cy,z:a.z,hot:false};
-      const vx=cx-a.x,vy=cy-a.y;
-      const edge=(r:Card)=>Math.min((r.w+2)/Math.abs(vx),(r.h+2)/Math.abs(vy));
-      const from=edge(a),to=1-edge(b);
-      if(to<=from)continue;
-      const x=a.x+vx*from,y=a.y+vy*from,dx=vx*(to-from),dy=vy*(to-from);
-      const length=Math.hypot(dx,dy);
-      const score=cards.filter(c=>Math.abs(c.x-cx)<c.w+w+3&&Math.abs(c.y-cy)<c.h+h+3).length*100+Math.round(Math.abs(52-length));
-      if(!best||score<best.score)best={a,b,x,y,dx,dy,length,key:'preview-'+a.entry.id,label:clues.slice(0,2).join(' · '),score};
-    }
-  }
-  if(!best){preview.hidden=true;return;}
-  if(preview.getAttribute('src')!==src)preview.src=src;
-  preview.alt=partner.title;
-  preview.style.cssText='left:'+(best.b.x+size.width/2-w)+'px;top:'+(size.height/2-best.b.y-h)+'px;width:'+2*w+'px;height:'+2*h+'px';
-  preview.hidden=false;
   return best;
+}
+
+function showPreview(image: HTMLImageElement, card: Card, size: {width: number; height: number}) {
+  const src = cachedFifthPreview(card.entry)?.src || card.entry.image;
+  if (image.getAttribute('src') !== src) image.src = src;
+  image.alt = card.entry.title;
+  image.dataset.caseId = card.entry.id;
+  image.style.left = (size.width / 2 + card.x - card.w) + 'px';
+  image.style.top = (size.height / 2 - card.y - card.h) + 'px';
+  image.style.width = (card.w * 2) + 'px';
+  image.style.height = (card.h * 2) + 'px';
+  image.hidden = false;
 }
 
 // A single draw call for all hairlines. Coverage at both edges is smoothed
@@ -129,8 +155,9 @@ void main(){
   gl_FragColor=vec4(mix(vec3(.18,.23,.28),vec3(.93,.95,1.),night),a*vStyle.y);
 }`;
 
-export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Case[];preview:MutableRefObject<HTMLImageElement|null>;group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
+export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Case[];preview:MutableRefObject<HTMLDivElement|null>;group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
   const invalidate=useThree(s=>s.invalidate);
+  const relations = useMemo(() => buildRelations(entries), [entries]);
   const lines=useMemo(()=>{
     const geometry=new THREE.BufferGeometry();
     const positions=new THREE.BufferAttribute(new Float32Array(6*6*3),3);
@@ -147,7 +174,7 @@ export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Ca
   useEffect(()=>{
     invalidate();
     if(!enabled&&note.current)note.current.textContent='';
-    if(!enabled&&preview.current)preview.current.hidden=true;
+    if (!enabled && preview.current) preview.current.hidden = true;
   },[night,enabled,invalidate,note,preview]);
   useFrame(({camera,size},dt)=>{
     if(!group.current||!enabled)return;
@@ -166,21 +193,42 @@ export function CaseLinks({entries,group,night,enabled,note,preview}:{entries:Ca
       if(!hot&&(mesh.userData.fade<.3||Math.abs(x)+w>size.width*.5-5||Math.abs(y)+h>size.height*.5-6))continue;
       cards.push({x,y,w,h,z,entry,hot});
     }
-    const chosen=pairs(cards,size,lines.opacity,!group.current.userData.period);
-    const hot=cards.find(c=>c.hot);
-    let active=chosen.find(s=>s.a.hot||s.b.hot);
-    if(preview.current){
-      if(hot&&!active){
-        active=previewLink(hot,cards,entries,size,preview.current);
-        if(active)chosen.splice(0,chosen.length,active);
-      }else preview.current.hidden=true;
+    const hot = cards.find(card => card.hot);
+    const chosen: Segment[] = [];
+    const images = preview.current?.querySelectorAll('img');
+    let visiblePreviews = 0;
+    if (hot) {
+      const fixedMatches = relations.get(hot.entry.id) ?? [];
+      const byId = new Map(cards.map(card => [card.entry.id, card]));
+      for (const match of fixedMatches) {
+        const target = byId.get(match.entry.id);
+        const direct = target && makeSegment(hot, target, match.clues);
+        if (direct && direct.length >= 8 && !cards.some(card => card !== hot && card !== target && intersects(direct, card))) {
+          chosen.push(direct);
+          continue;
+        }
+        const fallback = previewLink(hot, match, cards, chosen, size);
+        const image = images?.[visiblePreviews];
+        if (fallback && image) {
+          chosen.push(fallback);
+          showPreview(image, fallback.b, size);
+          visiblePreviews++;
+        }
+      }
+      // Keep the list of related titles fixed even if a tightly framed view
+      // has no room for every thumbnail near the hovered photograph.
+      const label = fixedMatches.map(({ entry, clues }) => entry.title + '（' + clues.join(' · ') + '）').join(' / ');
+      if (note.current && note.current.textContent !== label) note.current.textContent = label;
+    } else {
+      chosen.push(...idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32)));
+      if (note.current?.textContent) note.current.textContent = '';
     }
-    const label=active?'共同线索　'+active.label:'';
-    if(note.current&&note.current.textContent!==label)note.current.textContent=label;
+    if (preview.current) preview.current.hidden = visiblePreviews === 0;
+    images?.forEach((image, index) => { if (index >= visiblePreviews) image.hidden = true; });
     const next=new Map<string,number>();
     let n=0;
     for(const s of chosen){
-      const target=active===s ? .47 : active ? .05 : night ? .16 : .135;
+      const target=hot ? .44 : night ? .16 : .135;
       const alpha=THREE.MathUtils.damp(lines.opacity.get(s.key)??0,target,16,Math.min(dt,.05));
       if(Math.abs(alpha-target)>.004)invalidate();
       next.set(s.key,alpha);
