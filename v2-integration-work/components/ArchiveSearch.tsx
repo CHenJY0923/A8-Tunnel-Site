@@ -9,7 +9,7 @@ import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
 import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
 import './search-controls.css';
 import ArchiveDetailContent from './ArchiveDetailContent';
-import ArchiveDetailImage from './ArchiveDetailImage';
+import {setTunnelNight,useTunnelNight} from './tunnel-theme';
 import { archiveDisplayTitle } from './archive-display-title';
 import { CaseLinks, buildRelations, type CaseRelations } from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
@@ -623,8 +623,6 @@ function ImageArchivePlane({
       material.uniforms.uFade.value = THREE.MathUtils.lerp(material.uniforms.uFade.value, 1, material.uniforms.uSaturation.value);
     }
     material.depthTest = !keepSelectedOnTop;
-    // The full-bleed detail owns the artwork once the camera has settled.
-    if(mesh&&selected&&state==='detail')mesh.visible=false;
   });
 
   return (
@@ -1218,9 +1216,6 @@ function SearchDetailPanel({ entry, state, onClose }: { entry: Entry; state: Int
   const title=archiveDisplayTitle(entry.title);
   return (
     <div className={`search-focus-layer is-${state}`}>
-      {entry.image&&<figure className="search-focus-image">
-        <ArchiveDetailImage key={entry.id+entry.image} entry={entry} title={title} />
-      </figure>}
       <aside className="search-focus-detail" role="dialog" aria-modal="true" aria-label={title}>
         <button className="search-detail-close" type="button" aria-label="关闭详情" onClick={onClose}>×</button>
         <div className="search-detail-copy">
@@ -1261,12 +1256,7 @@ export default function ArchiveSearch({
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
   const note=useRef<HTMLSpanElement>(null);
-  const [night,setNight] = useState(() => {
-    try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem('tunnel-search-theme',night?'night':'day'); } catch { /* optional preference */ }
-  },[night]);
+  const night=useTunnelNight(false);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim());
   const [filters, setFilters] = useState<FilterState>(() => ({
@@ -1526,7 +1516,7 @@ export default function ArchiveSearch({
     <main data-theme={night?"night":"day"} data-layout={layout.mode} className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
       <button type="button" className="search-theme" aria-pressed={night}
         aria-label={night?'切换到白天模式':'切换到黑夜模式'} title={night?'白天模式':'黑夜模式'}
-        onClick={()=>setNight(value=>!value)}>{night?<Moon/>:<Sun/>}</button>
+        onClick={()=>setTunnelNight(!night)}>{night?<Moon/>:<Sun/>}</button>
       <a className="search-return" href="/A8-Tunnel-Site/" aria-label="返回隧道"><ArrowLeft aria-hidden="true"/><span>返回隧道</span></a>
       <div className="search-stage" onPointerDown={handlePointerDown} onWheel={handleWheel}>
         <Canvas frameloop="demand" onCreated={root=>{wake.current=()=>root.invalidate();}} camera={{ position: [0, 0, 0], fov: CAMERA_FOV, near: 0.05, far: 260 }} dpr={[1, 1.2]} gl={{ alpha: true, antialias: true }}>

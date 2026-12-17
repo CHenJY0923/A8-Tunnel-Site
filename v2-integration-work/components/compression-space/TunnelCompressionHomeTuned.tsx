@@ -27,8 +27,9 @@ import './tuning.css';
 import OpeningCircles from './OpeningCircles';
 import {entranceProgress} from './world-anchors';
 import {scrollThroughTunnel} from './tunnel-exit';
+import {setTunnelNight,useTunnelNight} from '../tunnel-theme';
 
-export default function TunnelCompressionHome({archive,skipOpening=false,preparing=false}:{archive:Archive;skipOpening?:boolean;preparing?:boolean}) {
+export default function TunnelCompressionHome({archive,skipOpening=false,preparing=false,routeActive=true}:{archive:Archive;skipOpening?:boolean;preparing?:boolean;routeActive?:boolean}) {
   // Prepare behind the opening, but never block entry on network/GPU readiness.
   const [entered,setEntered]=useState(()=>skipOpening||!!readTunnelReturn());
   const [opening,setOpening]=useState(()=>!entered);
@@ -44,11 +45,11 @@ export default function TunnelCompressionHome({archive,skipOpening=false,prepari
   },[]);
   const finishOpening=useCallback(()=>setOpening(false),[]);
   return <><div ref={stage} className={'tunnel-home-stage'+(entered?' is-revealed':'')} aria-hidden={opening||undefined} aria-busy={!ready}>
-    <TunnelScene archive={archive} opening={opening||preparing} standby={preparing&&ready}/></div>
+    <TunnelScene archive={archive} opening={opening||preparing} standby={preparing&&ready} routeActive={routeActive}/></div>
     {opening&&<OpeningCircles ready={ready} onEnter={()=>setEntered(true)} onComplete={finishOpening}/>}</>;
 }
 
-function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;standby:boolean}) {
+function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;opening:boolean;standby:boolean;routeActive:boolean}) {
   const [resume]=useState(readTunnelReturn);
   const [initialProgress]=useState(()=>entranceProgress({...layout(
     typeof window==='undefined'?1253:window.innerWidth,typeof window==='undefined'?833:window.innerHeight),single:DEFAULT_SINGLE_TUNING}));
@@ -60,7 +61,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     exitTarget:resume?.exitTarget??0,exitReveal:resume?.exitTarget??0,
     pointerX:320,pointerY:360,pointerClientX:0,pointerClientY:0,pointerInside:false,hoveredId:null,hoveredInstanceId:null,dark:true,lamp:false});
   const gesture=useRef({down:false,pointerId:null as number|null,x:0,y:0,lastX:0,lastY:0});
-  const [dark,setDark]=useState(resume?.dark??true);
+  const dark=useTunnelNight(resume?.dark??true);
   const lamp=false;
   const [tunnelMode,setTunnelMode]=useState<'dual'|'single'>(resume?.mode??'single');
   const [modeChanging,setModeChanging]=useState(false);
@@ -100,7 +101,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   },[tunnelMode,tuning,singleTuning,dotTuning,dark,lamp]);
   useEffect(()=>{
     const keydown=(event:KeyboardEvent)=>{
-      if(motion.current.spaceOpen)return;
+      if(!routeActive||motion.current.spaceOpen)return;
       const shortcut=event.key==='F1'||event.code==='F1'?'F1'
         :event.key==='F2'||event.code==='F2'?'F2'
         :event.key==='F3'||event.code==='F3'?'F3'
@@ -121,7 +122,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
     };
     window.addEventListener('keydown',keydown,true);
     return()=>window.removeEventListener('keydown',keydown,true);
-  },[]);
+  },[routeActive]);
   const [selected,setSelected]=useState<Case|null>(null);
   const [spaceEntries,setSpaceEntries]=useState<ArchiveDestination[]|null>(null);
   const [tunnelCovered,setTunnelCovered]=useState(false);
@@ -133,7 +134,7 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
   const [detailPhase,setDetailPhase]=useState<'opening'|'open'|'closing'>('opening');
   const [origin,setOrigin]=useState({x:0,y:0});
   useEffect(()=>{motion.current.dark=dark;motion.current.lamp=lamp;},[dark,lamp]);
-  useEffect(()=>{motion.current.paused=opening||!!selected||indexPhase!=='closed'||!!spaceEntries;},[opening,selected,indexPhase,spaceEntries]);
+  useEffect(()=>{motion.current.paused=!routeActive||opening||!!selected||indexPhase!=='closed'||!!spaceEntries;},[routeActive,opening,selected,indexPhase,spaceEntries]);
   useEffect(()=>{
     const surfaces=[pane.current,pane.current?.closest('main')?.querySelector<HTMLElement>('.archive-header')];
     for(const surface of surfaces)if(surface)surface.inert=!!spaceEntries;
@@ -262,10 +263,10 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
           e.stopPropagation();motion.current.activateAnomaly?.(site.id,e.clientX,e.clientY);
         }} onPointerLeave={()=>{motion.current.pointerInside=false;motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;}}>
         <Canvas key="compression-world-stencil-enabled" className="compression-space-world" camera={views.left} events={events}
-          frameloop={tunnelCovered?'never':standby||detailPhase==='open'&&!!selected||indexPhase==='open'?'demand':'always'}
+          frameloop={!routeActive||tunnelCovered?'never':standby||detailPhase==='open'&&!!selected||indexPhase==='open'?'demand':'always'}
           dpr={[1,1.2]} gl={{antialias:true,stencil:true,powerPreference:'high-performance'}}>
           <World archive={archive} motion={motion} pane={pane} views={views} tunnelMode={tunnelMode}
-            tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} preparing={opening} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
+            tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} preparing={opening} routeActive={routeActive} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
         </Canvas>
         {panelOpen&&<TuningPanel value={tuning} onChange={(key,value)=>setTuning(previous=>({...previous,[key]:value}))}/>}
         {singlePanelOpen&&<SingleTuningPanel value={singleTuning}
@@ -280,16 +281,22 @@ function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;
             <Grid aria-hidden="true"/><span>五维空间</span>
           </button>
         </nav>
-        <TunnelToolbar dark={dark} single={tunnelMode==='single'} mapOpen={showMiniMap}
+        <TunnelToolbar active={routeActive} dark={dark} single={tunnelMode==='single'} mapOpen={showMiniMap}
           busy={modeChanging||indexPhase!=='closed'||!!selected}
-          map={canShowMiniMap?<TunnelMiniMap motion={motion} sites={mapSites}/>:null}
+          map={routeActive&&canShowMiniMap?<TunnelMiniMap motion={motion} sites={mapSites}/>:null}
           onMap={()=>{
             if(tunnelMode==='dual'){motion.current.seekHold=false;setModeChanging(true);setTunnelMode('single');setMiniMapOpen(true);}
             else setMiniMapOpen(value=>!value);
           }}
-          onLight={()=>setDark(value=>!value)}
+          onLight={()=>setTunnelNight(!dark)}
           onMode={()=>{motion.current.seekHold=false;setModeChanging(true);setTunnelMode(mode=>mode==='dual'?'single':'dual');}}/>
         <p className="tunnel-interaction-hint">{tunnelMode==='single'||SPACE.cameraRotationEnabled?'按住左键拖动视角 / 滚轮前进 / 点击档案':'滚轮前进 / 点击档案'}</p>
+        <section className="tunnel-exit-message" aria-label="隧道出口">
+          <div>
+            <p className="tunnel-exit-chinese">此间之外，别有洞天。</p>
+            <p className="tunnel-exit-english" lang="en">Beyond here, another world awaits.</p>
+          </div>
+        </section>
         <div className="entry-total"><strong>{archive.entries.length}</strong> ENTRIES<br/>IN THIS TUNNEL</div>
         <div className="compression-space-accessibility">
           {archive.entries.map(entry=><button key={entry.id} onClick={()=>open(entry,window.innerWidth/2,window.innerHeight/2)}>{entry.title}</button>)}

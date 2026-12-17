@@ -5,7 +5,7 @@ import {Volume2,VolumeX} from 'lucide-react';
 
 const AMBIENCE_VOLUME = 0.18;
 
-export default function TunnelAmbience({toolbar=false}:{toolbar?:boolean}) {
+export default function TunnelAmbience({toolbar=false,active=true}:{toolbar?:boolean;active?:boolean}) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const enabledRef = useRef(true);
   const playInFlightRef = useRef<Promise<void> | null>(null);
@@ -14,7 +14,7 @@ export default function TunnelAmbience({toolbar=false}:{toolbar?:boolean}) {
 
   const attemptPlay = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !enabledRef.current || !audio.paused || playInFlightRef.current) return;
+    if (!active || !audio || !enabledRef.current || !audio.paused || playInFlightRef.current) return;
 
     audio.volume = AMBIENCE_VOLUME;
     const playRequest = audio.play();
@@ -27,11 +27,11 @@ export default function TunnelAmbience({toolbar=false}:{toolbar?:boolean}) {
       .finally(() => {
         playInFlightRef.current = null;
       });
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!active || !audio) return;
 
     audio.volume = AMBIENCE_VOLUME;
     audio.loop = true;
@@ -56,7 +56,7 @@ export default function TunnelAmbience({toolbar=false}:{toolbar?:boolean}) {
       removeGestureListenersRef.current = null;
       audio.pause();
     };
-  }, [attemptPlay]);
+  }, [active, attemptPlay]);
 
   const toggleSound = () => {
     const nextEnabled = !enabledRef.current;

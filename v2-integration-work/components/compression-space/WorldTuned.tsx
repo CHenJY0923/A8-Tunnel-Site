@@ -21,7 +21,7 @@ import {archiveDestinations,type ArchiveDestination} from './archive-destination
 import type {PortalAnchor} from './time-tunnel';
 import {orderedSize,compressedScale,layoutRestore} from './ordered-layout';
 import {orderJourney,JOURNEY_FRACTIONS} from './journey-order';
-import {createTunnelExit} from './tunnel-exit';
+import {createTunnelExit,passageView} from './tunnel-exit';
 
 export type Motion = { progress: number; target: number; yaw: number; pitch: number;
   dragging: boolean; paused: boolean; pointerX: number; pointerY: number;
@@ -34,7 +34,7 @@ export type Motion = { progress: number; target: number; yaw: number; pitch: num
   openArchiveSpace?:(anchor:PortalAnchor)=>void;
   activateAnomaly?:(id:string,clientX:number,clientY:number)=>void };
 type Shared = {
-  uDark:{value:number}; uLamp:{value:number}; uNightBrightness:{value:number}; uPointer:{value:THREE.Vector2};
+  uDark:{value:number}; uLamp:{value:number}; uNightBrightness:{value:number}; uExitSky:{value:number}; uPointer:{value:THREE.Vector2};
   uResolution:{value:THREE.Vector2}; uRadius:{value:number};
 };
 const lightGLSL=`
@@ -355,7 +355,7 @@ function InnerWallBacks({shared,l,modeMix}:{shared:Shared;l:ReturnType<typeof la
 function Background({shared}:{shared:Shared}) {
   const mat=useMemo(()=>new THREE.ShaderMaterial({uniforms:{...shared},
     vertexShader:'void main(){gl_Position=vec4(position.xy,1.0,1.0);}',
-    fragmentShader:`${lightGLSL} void main(){gl_FragColor=vec4(illuminate(vec3(0.956)),1.0);\n#include <colorspace_fragment>\n}`,
+    fragmentShader:`${lightGLSL} uniform float uExitSky; void main(){gl_FragColor=vec4(mix(illuminate(vec3(0.956)),vec3(1.0),uExitSky),1.0);\n#include <colorspace_fragment>\n}`,
     depthTest:false,depthWrite:false,toneMapped:false}),[shared]);
   useEffect(()=>()=>mat.dispose(),[mat]);
   return <mesh material={mat} frustumCulled={false} renderOrder={-100} raycast={ignoreRay}>
@@ -482,8 +482,8 @@ function Dots({motion,l,shared,tuning,modeMix}:{motion:MutableRefObject<Motion>;
   </>;
 }
 
-export default function World({archive,motion,pane,views,tuning,dotTuning,singleTuning,tunnelMode,onOpen,onIndex,onAnomaly,preparing=false}:{archive:Archive;
-  preparing?:boolean;
+export default function World({archive,motion,pane,views,tuning,dotTuning,singleTuning,tunnelMode,onOpen,onIndex,onAnomaly,preparing=false,routeActive=true}:{archive:Archive;
+  preparing?:boolean;routeActive?:boolean;
   motion:MutableRefObject<Motion>;pane:RefObject<HTMLElement|null>;
   views:Views;tuning:Tuning;dotTuning:DotTuning;tunnelMode:'dual'|'single';
   singleTuning:SingleTuning;
@@ -492,7 +492,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   onAnomaly:(items:ArchiveDestination[],anchor:PortalAnchor)=>void;
 }) {
   const {size,gl,scene,camera}=useThree();
-  const shared=useMemo<Shared>(()=>({uDark:{value:1},uLamp:{value:1},uNightBrightness:{value:0.08},
+  const shared=useMemo<Shared>(()=>({uDark:{value:1},uLamp:{value:1},uNightBrightness:{value:0.08},uExitSky:{value:0},
     uPointer:{value:new THREE.Vector2(.25,.5)},uResolution:{value:new THREE.Vector2(1,1)},uRadius:{value:90}}),[]);
   const reportAt=useRef(0);const frames=useRef<number[]>([]);
   const modeMix=useRef(tunnelMode==='single'?1:0);
@@ -574,7 +574,12 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   const allPanelsMounted=useRef(false);
   const batch=useMemo(()=>({remaining:0,visible:0,pending:0,staged:new WeakSet<THREE.Texture>()}),[]);
   useFrame(()=>{batch.remaining=preparing&&!firstViewReady.current?Infinity:16;batch.visible=0;batch.pending=0;},-1);
-  const exit=useMemo(createTunnelExit,[]);
+  const exit=useMemo(()=>createTunnelExit(l.wallX+.14,l.horizontalY+.10),[l.wallX,l.horizontalY]);
+  const gallery=useRef<THREE.Group>(null);
+  const firstRouteFrame=useRef(false);
+  useLayoutEffect(()=>{if(!routeActive)firstRouteFrame.current=false;},[routeActive]);
+  const lastExitText=useRef(0);
+  const lastOutside=useRef(false);
   const reduceMotion=useRef(false);
   useEffect(()=>{
     const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -644,6 +649,24 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     const exitTarget=state.exitTarget*atExit;
     state.exitReveal=reduceMotion.current?exitTarget:THREE.MathUtils.damp(state.exitReveal,exitTarget,11,delta);
     if(Math.abs(state.exitReveal-exitTarget)<.001)state.exitReveal=exitTarget;
+    const join=finiteBounds?finiteBounds.end-finiteBounds.cameraEnd:0;
+    const passage=passageView(finiteBounds?state.exitReveal:0,join,remaining);
+    views.left.position.z-=passage.cameraTravel;
+    exit.position(join+remaining,passage.distanceInside,shared.uDark.value,!!finiteBounds&&remaining<16);
+    if(gallery.current)gallery.current.visible=passage.distanceInside<0;
+    shared.uExitSky.value=passage.sky;
+    if(pane.current){
+      if(lastExitText.current!==passage.text){
+        pane.current.style.setProperty('--exit-text-opacity',passage.text.toFixed(3));
+        pane.current.toggleAttribute('data-exit-text',passage.text>0);
+        lastExitText.current=passage.text;
+      }
+      const outside=passage.distanceOutside>=0;
+      if(lastOutside.current!==outside){
+        pane.current.toggleAttribute('data-exit-outside',outside);
+        lastOutside.current=outside;
+      }
+    }
     // In the paired layout the right tunnel runs in the opposite direction.
     // As the spaces join, reverse that lane's progress continuously so all
     // four walls travel together without resetting the current station.
@@ -717,7 +740,8 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
         cameras:{left:views.left.position.toArray(),right:views.right.position.toArray(),
           rotationMatch:views.left.quaternion.equals(views.right.quaternion)},
         frameMs:frames.current.reduce((s,n)=>s+n,0)/frames.current.length,
-        hoveredId:state.hoveredId,exitReveal:state.exitReveal,exitTarget:state.exitTarget,textureWidth:SPACE.textureWidth,fov:l.fov,
+        hoveredId:state.hoveredId,exitReveal:state.exitReveal,exitTarget:state.exitTarget,cameraTravel:passage.cameraTravel,
+        distanceOutside:passage.distanceOutside,textureWidth:SPACE.textureWidth,fov:l.fov,
         tuning:{...tuning,layers:plan.rings,spacing:l.spacing,farDepth:l.farDepth},
         textureStats:{loaded:widths.length,maxWidth:Math.max(0,...widths)},
         renderer:{contextLost:gl.getContext().isContextLost(),textures:gl.info.memory.textures},
@@ -799,10 +823,10 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
       gl.render(scene,c);
     }
     gl.setScissorTest(false);gl.setViewport(0,0,size.width,size.height);
-    if(state.exitReveal>0)exit.render(gl,size.width,size.height,state.exitReveal);
     gl.autoClear=autoClear;
-    if(!firstViewReady.current&&assembled){
-      firstViewReady.current=true;
+    if(assembled)firstViewReady.current=true;
+    if(routeActive&&firstViewReady.current&&!firstRouteFrame.current){
+      firstRouteFrame.current=true;
       markTunnelSceneReady();
     }
     // Cache one restored main-tunnel frame after the portal fills the screen.
@@ -810,7 +834,9 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     if(state.spaceOpen&&state.entryFlight&&state.entryFlight.progress>=1)state.entryFlight=undefined;
   },1);
   return <>
-    <Background shared={shared}/><InnerWallBacks shared={shared} l={l} modeMix={modeMix}/>
+    <Background shared={shared}/>
+    <primitive object={exit.mesh}/>
+    <group ref={gallery}><InnerWallBacks shared={shared} l={l} modeMix={modeMix}/>
     <Dots motion={motion} l={l} shared={shared} tuning={dotTuning} modeMix={modeMix}/>
     <ScaleSigns motion={motion} l={l} modeMix={modeMix} origin={denseOrigin}/>
     {sites.map(site=><WallAnomaly key={site.id} site={site} motion={motion} l={l} modeMix={modeMix} views={views}
@@ -819,6 +845,6 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
       <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index}
         track={track} rings={plan.rings} motion={motion} shared={shared} views={views} l={l} modeMix={modeMix}
         rightProgress={rightProgress} denseOrigin={denseOrigin} horizontalPhase={horizontalPhase}
-        onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch>
+        onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch></group>
   </>;
 }

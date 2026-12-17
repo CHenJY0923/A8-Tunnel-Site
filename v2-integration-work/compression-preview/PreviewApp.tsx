@@ -8,7 +8,8 @@ import '../app/tunnel-loader-frames.css';
 import './preview-loading.css';
 
 // A failing homepage module must not prevent the search route from loading.
-const Home = lazy(() => import('./OpeningHome'));
+const loadHome = () => import('./OpeningHome');
+const Home = lazy(loadHome);
 const OriginalHome = lazy(() => import('../components/TunnelExplorer'));
 const loadSearch = () => import('../components/ArchiveSearch');
 const Search = lazy(async () => {
@@ -54,20 +55,41 @@ class RouteErrorBoundary extends React.Component<{ children: ReactNode }, { fail
 
 export default function PreviewApp() {
   const [url,setUrl] = React.useState(() => new URL(location.href));
+  const [enterTunnel] = React.useState(() => pathOf(url)===searchPath);
+  const [visitedHome,setVisitedHome] = React.useState(() => pathOf(url)===base);
+  const pathname = pathOf(url);
+  const showHome = pathname===base;
+
+  React.useEffect(() => {
+    if(pathname!==searchPath||visitedHome)return;
+    let idle = 0;
+    const warm=()=>{void loadHome().then(module=>module.warmTunnelHome()).catch(()=>{});};
+    const prepare=()=>{idle=window.setTimeout(warm,80);};
+    if(document.documentElement.dataset.tunnelSceneReady==='true')prepare();
+    else window.addEventListener('tunnel-scene-ready',prepare,{once:true});
+    return()=>{clearTimeout(idle);window.removeEventListener('tunnel-scene-ready',prepare);};
+  },[pathname,visitedHome]);
+
   React.useEffect(() => {
     let frame = 0;
+    let returnLimit = 0;
     const navigate = (target:URL, push:boolean) => {
       const root = document.documentElement;
       delete root.dataset.tunnelSceneReady;
       root.dataset.pageTransition = 'active';
-      if (pathOf(target) === searchPath) void loadSearch().catch(() => {});
+      const returning=pathOf(target)===base;
+      if (returning) void loadHome().catch(() => {});
+      else if (pathOf(target) === searchPath) void loadSearch().catch(() => {});
       cancelAnimationFrame(frame);
+      clearTimeout(returnLimit);
+      if (returning) returnLimit=window.setTimeout(()=>delete root.dataset.pageTransition,2450);
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
           // The outgoing scene can finish while the first loader frame paints.
           delete root.dataset.tunnelSceneReady;
           root.dataset.pageTransition = 'active';
           if (push) history.pushState(null, '', target);
+          if(returning)setVisitedHome(true);
           setUrl(target);
         });
       });
@@ -89,19 +111,26 @@ export default function PreviewApp() {
     window.addEventListener('popstate',pop);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(returnLimit);
       document.removeEventListener('click',onClick,true);
       window.removeEventListener('popstate',pop);
     };
   },[]);
   const params = url.searchParams;
   const values = (key:string) => params.get(key)?.split(',').filter(Boolean) ?? [];
-  const pathname = pathOf(url);
-  const page = pathname === searchPath
-    ? <Search archive={archive} initialQuery={params.get('q') ?? ''}
-        initialFilters={{ types: values('type'), functions: values('function'),
-          tunnelTypes: values('tunnelType'), tags: values('tags') }} />
-    : pathname === base + 'v1/' ? <OriginalHome archive={archive} /> : <Home archive={archive} />;
+  const search = pathname === searchPath;
+  const fallback = document.documentElement.dataset.pageTransition==='active'?null:<RouteLoading />;
   return <><PageTransition /><RouteErrorBoundary>
-    <Suspense fallback={document.documentElement.dataset.pageTransition==='active'?null:<RouteLoading />}>{page}</Suspense>
+    {visitedHome&&<div className="preview-home-route" inert={!showHome||undefined} aria-hidden={!showHome||undefined}>
+      <Suspense fallback={showHome&&!enterTunnel?fallback:null}>
+        <Home archive={archive} enterTunnel={enterTunnel} routeActive={showHome} />
+      </Suspense>
+    </div>}
+    {search&&<Suspense fallback={fallback}>
+      <Search archive={archive} initialQuery={params.get('q') ?? ''}
+        initialFilters={{ types: values('type'), functions: values('function'),
+          tunnelTypes: values('tunnelTypes'), tags: values('tags') }} />
+    </Suspense>}
+    {!search&&!showHome&&<Suspense fallback={fallback}><OriginalHome archive={archive} /></Suspense>}
   </RouteErrorBoundary></>;
 }

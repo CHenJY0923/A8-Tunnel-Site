@@ -6,3 +6,5 @@
 .preview-route-error { position: fixed; inset: 0; background: var(--page-bg); color: var(--ink); }
 .preview-route-error section { position: absolute; inset: 62px 0 0; display: grid; place-content: center; text-align: center; }
 .preview-route-error button { padding: 8px 18px; background: transparent; border: 1px solid var(--line); color: inherit; cursor: pointer; }
+.preview-home-route{position:fixed;inset:0;background:#191919}
+.preview-home-route[aria-hidden='true']{opacity:0;pointer-events:none}

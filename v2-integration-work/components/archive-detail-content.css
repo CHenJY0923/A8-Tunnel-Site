@@ -3,18 +3,14 @@
   --detail-muted: #646464;
   --detail-rule: #d3d3d3;
   color: #202020;
+  --type-regular: 300;
+  font-weight: var(--type-regular);
 }
 [data-detail-theme='night'] .case-detail-content,
 .search-app[data-theme='night'] .case-detail-content {
   --detail-muted: #efdf6c;
   --detail-rule: #514d28;
   color: #fff200;
-}
-.case-detail-content .case-detail-eyebrow {
-  display: block;
-  color: var(--detail-muted);
-  font-size: var(--type-note);
-  letter-spacing: .1em;
 }
 .case-detail-content h2 {
   color: inherit;
@@ -44,6 +40,7 @@
   overflow-wrap: anywhere;
 }
 .case-detail-content .case-detail-reference {
+  font-weight: var(--type-regular);
   display: inline-block;
   color: var(--detail-muted);
   margin: 10px 0 18px;
@@ -71,26 +68,4 @@
 }
 .search-app[data-theme='night'] .search-focus-detail .search-detail-close {
   color: #fff200;
-}
-.search-focus-image {
-  position: absolute;
-  inset: var(--detail-top) calc(100% - var(--detail-left)) var(--detail-bottom) var(--detail-right);
-  margin: 0;
-  overflow: hidden;
-  background: var(--panel-bg);
-  animation: search-focus-copy-in 180ms ease-out both;
-}
-.search-focus-image img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-}
-.search-focus-layer.is-closing .search-focus-image {
-  animation: search-focus-detail-out 160ms ease-out both;
-}
-@media (max-width: 900px) {
-  .search-focus-image {
-    inset: 10px 10px calc(min(46vh, 470px) + 10px);
-  }
 }

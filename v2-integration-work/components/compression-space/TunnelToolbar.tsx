@@ -11,7 +11,7 @@ function PassageIcon({dual}:{dual:boolean}){
   </svg>;
 }
 
-type Props={dark:boolean;single:boolean;mapOpen:boolean;busy:boolean;map:ReactNode;
+type Props={active?:boolean;dark:boolean;single:boolean;mapOpen:boolean;busy:boolean;map:ReactNode;
   onMap:()=>void;onLight:()=>void;onMode:()=>void};
 export default function TunnelToolbar(p:Props){
   const [peek,setExpanded]=useState(false);
@@ -55,7 +55,7 @@ export default function TunnelToolbar(p:Props){
       <button type="button" className="tunnel-tool tunnel-labelled-tool" data-tool-label="光照" aria-label={p.dark?'开启灯光':'关闭灯光'}
         title={p.dark?'开启灯光':'关闭灯光'} aria-pressed={!p.dark} onClick={p.onLight}>{p.dark?<Moon/>:<Sun/>}</button>
     </div>
-    <TunnelAmbience toolbar/>
+    <TunnelAmbience toolbar active={p.active}/>
     <button type="button" className="tunnel-tool tunnel-labelled-tool tunnel-mode-tool" data-tool-label="单/双隧道" aria-label={modeLabel} title={modeLabel}
       disabled={p.busy} onClick={p.onMode}><PassageIcon dual={!p.single}/></button>
     </div>

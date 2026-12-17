@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { BAND_COLORS } from './opening-gradient';
 
-const EXIT_TRAVEL = 5.2;
+const SCROLL_DISTANCE = 15;
+const TUNNEL_LENGTH = 32;
+const OUTSIDE_LENGTH = 9;
+const RINGS = 72;
+const RING_VERTICES = 73;
 
 type Travel = {
   target: number;
@@ -16,76 +20,119 @@ export function scrollThroughTunnel(state: Travel, distance: number) {
     state.exitTarget = 0;
     return;
   }
-
-  // Continue on the same scroll axis after the physical camera reaches the end.
-  const position = THREE.MathUtils.clamp(state.target, range.start, range.cameraEnd);
-  const next = position + state.exitTarget * EXIT_TRAVEL + distance;
+  const gallery = THREE.MathUtils.clamp(state.target, range.start, range.cameraEnd);
+  const next = gallery + state.exitTarget * SCROLL_DISTANCE + distance;
   state.target = THREE.MathUtils.clamp(next, range.start, range.cameraEnd);
-  state.exitTarget = THREE.MathUtils.clamp((next - range.cameraEnd) / EXIT_TRAVEL, 0, 1);
+  state.exitTarget = THREE.MathUtils.clamp((next - range.cameraEnd) / SCROLL_DISTANCE, 0, 1);
 }
 
-const stops = [...BAND_COLORS, [1, BAND_COLORS[0][1], BAND_COLORS[0][2], BAND_COLORS[0][3]] as const];
+export function passageView(progress: number, join: number, remaining: number) {
+  const cameraTravel = progress * (join + TUNNEL_LENGTH + OUTSIDE_LENGTH);
+  const distanceInside = cameraTravel - join - remaining;
+  const distanceOutside = distanceInside - TUNNEL_LENGTH;
+  return {
+    cameraTravel,
+    distanceInside,
+    distanceOutside,
+    sky: THREE.MathUtils.smoothstep(distanceInside, TUNNEL_LENGTH * .36, TUNNEL_LENGTH * .86),
+    text: THREE.MathUtils.smoothstep(distanceOutside, .9, 6.8),
+  };
+}
+
+const stops = [...BAND_COLORS, [1, ...BAND_COLORS[0].slice(1)] as [number, number, number, number]];
 const colors = stops.map(([, h, s, l]) => {
-  const color = new THREE.Color().setHSL(h / 360, s / 100, l / 100);
+  const color = new THREE.Color().setHSL(h / 360, s / 100, l / 100, THREE.SRGBColorSpace);
   return 'vec3(' + color.toArray().map(component => component.toFixed(4)).join(', ') + ')';
 });
-const transition = stops.slice(1).map(([at], i) =>
+const palette = stops.slice(1).map(([at], i) =>
   'if (phase < ' + at.toFixed(3) + ') return mix(' + colors[i] + ', ' + colors[i + 1] +
   ', smoothstep(' + stops[i][0].toFixed(3) + ', ' + at.toFixed(3) + ', phase));'
 ).join('\n');
 
-const vertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const fragment = [
-  'uniform float uProgress;',
-  'uniform vec2 uViewport;',
-  'varying vec2 vUv;',
-  'vec3 tunnelColor(float phase) {',
-  transition,
-  'return ' + colors[0] + '; }',
-  'void main() {',
-  '  float shape = smoothstep(0.04, 0.96, uProgress);',
-  '  vec2 units = uViewport / min(uViewport.x, uViewport.y);',
-  '  vec2 center = vec2(0.5, mix(0.5, 0.0, shape));',
-  '  vec2 point = abs((vUv - center) * units);',
-  '  float exponent = mix(12.0, 2.0, shape);',
-  '  float distanceToExit = pow(pow(point.x, exponent) + pow(point.y, exponent), 1.0 / exponent);',
-  '  float phase = fract(log(max(distanceToExit, 0.02) / 0.100) / log(1.56) - uProgress * 0.60);',
-  '  float depth = 1.0 - smoothstep(0.16, 1.18, distanceToExit);',
-  '  float sides = 1.0 - smoothstep(0.64, 1.0, abs(vUv.x * 2.0 - 1.0));',
-  '  float top = 1.0 - smoothstep(0.68, 1.0, vUv.y);',
-  '  vec3 wall = tunnelColor(phase) * mix(0.018, 0.92, depth * sides * top);',
-  '  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
-  '  wall = max(vec3(0.0), wall + grain * 0.04 * depth * sides * top);',
-  '  float core = 1.0 - smoothstep(0.040, mix(0.085, 0.126, shape), distanceToExit);',
-  '  float halo = exp(-pow(distanceToExit / mix(0.14, 0.22, shape), 1.65));',
-  '  wall = mix(wall, vec3(1.0, 0.94, 0.85), halo * 0.62);',
-  '  wall = mix(wall, vec3(1.0), core);',
-  '  float alpha = smoothstep(0.0, 0.85, uProgress);',
-  '  gl_FragColor = vec4(wall, alpha);',
+const vertex = [
+  'attribute float aFloor;',
+  'varying vec3 vSurface;',
+  'varying float vFloor;',
+  'void main(){',
+  '  vSurface=position; vFloor=aFloor;',
+  '  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);',
   '}',
 ].join('\n');
 
-export function createTunnelExit() {
-  const geometry = new THREE.PlaneGeometry(2, 2);
+const fragment = [
+  'uniform float uInside, uNight;',
+  'varying vec3 vSurface;',
+  'varying float vFloor;',
+  'vec3 wallPalette(float phase) {',
+  palette,
+  'return ' + colors[0] + '; }',
+  'void main(){',
+  '  float station=max(0.0, -vSurface.z);',
+  // The stripes are anchored on the tunnel surface. At the wall they pass
+  // the camera and the stripes at the far opening stay in perspective.
+  '  float phase=fract(station * .295);',
+  '  float colour=smoothstep(0.0, 13.0, station)*smoothstep(0.0, 15.5, uInside);',
+  '  float openingLight=smoothstep(11.0, 26.0, uInside);',
+  '  float rim=exp(-(32.0-station)*.38)*openingLight;',
+  '  float depthLit=mix(.47, .83, smoothstep(2.0, 30.0, station));',
+  '  vec3 neutral=mix(vec3(.72),vec3(.028),uNight)*mix(1.0,.78,vFloor);',
+  '  float nearShade=mix(.38,1.0,smoothstep(1.3,12.5,station-uInside));',
+  '  vec3 pigment=wallPalette(phase)*depthLit*nearShade*mix(1.0,.42,vFloor);',
+  '  vec3 surface=mix(neutral,pigment,colour);',
+  '  surface=mix(surface,vec3(1.0, .93, .82),rim*.82);',
+  '  float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;',
+  '  gl_FragColor=vec4(max(vec3(0.0),surface+grain*.015*colour),1.0);',
+  '  #include <colorspace_fragment>',
+  '}',
+].join('\n');
+
+export function createTunnelExit(halfWidth: number, halfHeight: number) {
+  const positions: number[] = [];
+  const floorBlend: number[] = [];
+  const triangles: number[] = [];
+  const radius = Math.min(halfWidth, halfHeight * 1.18);
+  const last = RING_VERTICES - 1;
+  for (let ring = 0; ring <= RINGS; ring++) {
+    const t = ring / RINGS;
+    const rounding = THREE.MathUtils.smoothstep(t, .02, .84);
+    const exponent = THREE.MathUtils.lerp(9, 2, rounding);
+    const width = THREE.MathUtils.lerp(halfWidth, radius, rounding);
+    const ground = THREE.MathUtils.lerp(-halfHeight, -radius * .52, rounding);
+    const rise = THREE.MathUtils.lerp(2 * halfHeight, radius, rounding);
+    // The first and last roof points share the floor's straight edge.
+    for (let i = 0; i < RING_VERTICES; i++) {
+      const theta = i * Math.PI / last;
+      const x = Math.cos(theta);
+      const y = i === 0 || i === last ? 0 : Math.sin(theta);
+      positions.push(width * Math.sign(x) * Math.pow(Math.abs(x), 2 / exponent),
+        ground + rise * Math.pow(y, 2 / exponent), -TUNNEL_LENGTH * t);
+      floorBlend.push(1 - THREE.MathUtils.smoothstep(y, 0, .47));
+      if (ring === RINGS) continue;
+      const a = ring * RING_VERTICES + i;
+      const b = ring * RING_VERTICES + ((i + 1) % RING_VERTICES);
+      triangles.push(a, b, a + RING_VERTICES, b, b + RING_VERTICES, a + RING_VERTICES);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('aFloor',new THREE.Float32BufferAttribute(floorBlend,1));
+  geometry.setIndex(triangles);
   const material = new THREE.ShaderMaterial({
-    vertexShader: vertex,
-    fragmentShader: fragment,
-    uniforms: { uProgress: { value: 0 }, uViewport: { value: new THREE.Vector2(1, 1) } },
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
+    vertexShader:vertex, fragmentShader:fragment, side:THREE.DoubleSide,
+    uniforms:{uInside:{value:0},uNight:{value:1}},
+    toneMapped:false,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  const scene = new THREE.Scene();
-  scene.add(mesh);
-  const camera = new THREE.Camera();
+  const mesh = new THREE.Mesh(geometry,material);
+  mesh.visible = false;
+  mesh.raycast = () => {};
   return {
-    render(gl: THREE.WebGLRenderer, width: number, height: number, progress: number) {
-      material.uniforms.uViewport.value.set(width, height);
-      material.uniforms.uProgress.value = progress;
-      gl.render(scene, camera);
+    mesh,
+    position(join: number, distanceInside: number, night: number, visible: boolean) {
+      mesh.position.z=-join;
+      mesh.visible=visible;
+      material.uniforms.uInside.value=distanceInside;
+      material.uniforms.uNight.value=night;
     },
     dispose() {
       geometry.dispose();

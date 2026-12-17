@@ -7,8 +7,14 @@ import {readTunnelReturn} from '../components/compression-space/tunnel-return';
 const loadHome=()=>import('../components/compression-space/TunnelCompressionHomeTuned');
 const Home=lazy(loadHome);
 
-export default function OpeningHome({archive}: {archive:Parameters<typeof import('../components/compression-space/TunnelCompressionHomeTuned').default>[0]['archive']}){
- const [resuming] = useState(() => !!readTunnelReturn());
+export function warmTunnelHome(){
+ return Promise.all([loadHome(),preloadHomePhotos().catch(() => {})]);
+}
+
+type Props={archive:Parameters<typeof import('../components/compression-space/TunnelCompressionHomeTuned').default>[0]['archive']; routeActive?:boolean; enterTunnel?:boolean};
+
+export default function OpeningHome({archive,routeActive=true,enterTunnel=false}: Props){
+ const [resuming] = useState(() => enterTunnel||!!readTunnelReturn());
  const [loadScene, setLoadScene] = useState(resuming);
  useEffect(() => {
    if (resuming) return;
@@ -39,7 +45,7 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
  return <>
    {loadScene && <div className="opening-home-surface" ref={node => { if (node) node.inert = opening; }} aria-hidden={opening || undefined}>
      <Suspense fallback={null}>
-       <Home archive={archive} skipOpening preparing={opening}/>
+       <Home archive={archive} skipOpening preparing={opening} routeActive={routeActive}/>
      </Suspense>
    </div>}
    {opening && <OpeningCircles ready={ready} onEnter={enter} onComplete={finish}/>}
