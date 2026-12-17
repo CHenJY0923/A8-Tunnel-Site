@@ -14,11 +14,11 @@ const haloFragment=`uniform float uTime,uHover;varying vec2 vUv;
 void main(){
  vec2 p=(vUv-.5)*2.;float r=length(p),a=atan(p.y,p.x);
  float uneven=1.+.004*sin(a*17.+uTime*.25)+.003*sin(a*31.-uTime*.1);
- float ring=exp(-pow((r-.36*uneven)/.019,2.));
- float bloom=exp(-pow((r-.365)/.078,2.));
+ float ring=exp(-pow(abs(r-.345*uneven)/.013,2.));
+ float bloom=exp(-pow(abs(r-.35)/.068,2.));
  float upper=.72+.4*smoothstep(-.3,.3,p.y);
- float alpha=(ring*.95+bloom*.24)*upper*(1.+uHover*.2);
- vec3 colour=mix(vec3(1.,.26,.07),vec3(1.,.91,.73),ring);
+ float alpha=(ring*.47+bloom*.17)*upper*(1.+uHover*.2);
+ vec3 colour=mix(vec3(.92,.48,.88),vec3(1.,.96,.83),ring);
  gl_FragColor=vec4(colour,clamp(alpha,0.,1.));
 }`;
 const diskFragment=`uniform float uTime,uHover;varying vec3 vLocal;
@@ -33,30 +33,36 @@ void main(){
  float bands=.58+.21*sin(r*365.+turbulence*7.-uTime*.25)+.13*sin(r*719.+turbulence*11.);
  float hot=pow(1.-r,.8),doppler=.72+.38*(.5+.5*sin(angle+.7));
  float fade=smoothstep(.225,.242,radius)*(1.-smoothstep(.56,.7,radius));
- vec3 colour=mix(vec3(.85,.16,.025),vec3(1.8,1.45,1.05),hot);
+ vec3 colour=mix(vec3(.97,.5,.81),vec3(1.65,1.54,1.21),hot);
  colour*=bands*doppler*(.9+uHover*.15);
  gl_FragColor=vec4(colour,fade*(.6+.35*turbulence));
 }`;
 const sphereVertex=`varying vec3 vNormal;
 void main(){vNormal=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const sphereFragment = `uniform float uTime;
+// Each portal has a stable palette and silhouette along the journey.
+const planets = [
+  [1.10, '#68073c', '#ff50a3', '#fff2ad', '#06b484'],
+  [.92, '#1e2088', '#098a93', '#ffcef2', '#ff8450'],
+  [1.19, '#76f5c8', '#532b9b', '#ebff67', '#ff59c6'],
+  [1.00, '#3c125b', '#ef55be', '#ffe8c4', '#ff7535'],
+  [1.14, '#124c46', '#ff9456', '#ffd6ff', '#5df2dd'],
+] as const;
+const sphereFragment = `uniform float uTime,uSeed;
+uniform vec3 uCore,uInner,uBand,uEdge;
 varying vec3 vNormal;
-void main() {
-  vec3 n = normalize(vNormal);
-  float t = uTime * .20;
-  // Sample a drifting, warped field in sphere coordinates to avoid a UV seam.
-  vec2 p = n.xy + .26 * vec2(sin(2.2*n.y + t), cos(2.6*n.x - .83*t));
-  float sweep = .52*p.x - .53*p.y + .25*sin(2.7*p.x + n.z + .79*t);
-  float cloud = .68*p.y + .35*sin(2.4*p.x - t) + .18*cos(n.z + t);
-  vec3 green = vec3(.03,.63,.37), violet = vec3(.58,.30,.79);
-  vec3 rose = vec3(1.,.20,.58), apricot = vec3(1.,.60,.15);
-  vec3 colour = mix(green, violet, smoothstep(-.52,.02,sweep));
-  colour = mix(colour, rose, smoothstep(-.04,.50,sweep));
-  colour = mix(colour, apricot, 1. - smoothstep(-.64,-.18,cloud));
-  float mist = exp(-8. * abs(cloud + .13*sin(sweep*3. + t)));
-  colour = mix(colour, vec3(1.,.87,.87), .58*mist);
-  float light = .66 + .34*max(dot(n,normalize(vec3(-.42,.55,1.))),0.);
-  gl_FragColor = vec4(colour*light,1.);
+void main(){
+  vec3 n=normalize(vNormal);
+  float t=uTime*.42+uSeed;
+  vec2 drift=.065*vec2(cos(t),sin(t*.85));
+  float r=length(n.xy-drift*n.z);
+  float phase=r+.055*sin(t*1.5-4.*r);
+  vec3 c=mix(uCore,uInner,smoothstep(.19,.53,phase));
+  c=mix(c,uBand,smoothstep(.48,.67,phase));
+  c=mix(c,uEdge,smoothstep(.75,.94,phase));
+  float silk=exp(-pow(abs(phase-.615)*22.,2.));
+  c=mix(c,vec3(1.,.95,.83),silk*.52);
+  float light=.82+.18*max(0.,dot(n,normalize(vec3(-.4,.55,.95))));
+  gl_FragColor=vec4(c*light,1.);
 }`;
 
 type Props={motion:MutableRefObject<Motion>;l:Layout;modeMix:MutableRefObject<number>;views:Views;
@@ -65,8 +71,12 @@ type Props={motion:MutableRefObject<Motion>;l:Layout;modeMix:MutableRefObject<nu
 export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}:Props){
  const root=useRef<THREE.Group>(null),hitMesh=useRef<THREE.Mesh>(null),hover=useRef(false),amount=useRef(0),elapsed=useRef(0);
  const {gl}=useThree();
+ const index=Number(site.id.split('-')[1])-1;
+ const [scale,core,inner,band,edge]=planets[index%planets.length];
  const materials=useMemo(()=>{
-  const uniforms={uTime:{value:0},uHover:{value:0}};
+  const tint=(hex:string)=>({value:new THREE.Color(hex).convertLinearToSRGB()});
+  const uniforms={uTime:{value:0},uHover:{value:0},uSeed:{value:index*1.7},
+    uCore:tint(core),uInner:tint(inner),uBand:tint(band),uEdge:tint(edge)};
   const halo=new THREE.ShaderMaterial({vertexShader:flatVertex,fragmentShader:haloFragment,uniforms,
    transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
   const disk=new THREE.ShaderMaterial({vertexShader:flatVertex,fragmentShader:diskFragment,uniforms,
@@ -74,7 +84,7 @@ export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}
   const sphere=new THREE.ShaderMaterial({vertexShader:sphereVertex,fragmentShader:sphereFragment,uniforms,depthWrite:true,toneMapped:false});
   const hit=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
   return {halo,disk,sphere,hit,uniforms};
- },[]);
+ },[index,core,inner,band,edge]);
  useEffect(()=>()=>{materials.halo.dispose();materials.disk.dispose();materials.sphere.dispose();materials.hit.dispose();gl.domElement.style.cursor='';},[materials,gl]);
  useFrame((_,dt)=>{
   if(!root.current)return;
@@ -84,7 +94,7 @@ export default function WallAnomaly({motion,l,modeMix,views,origin,site,onEnter}
   root.current.quaternion.copy(views.left.quaternion);
   root.current.visible=mix>.96&&-pose.z>.4&&-pose.z<l.farDepth;
   amount.current=THREE.MathUtils.damp(amount.current,hover.current&&!motion.current.dragging?1:0,9,dt);
-  root.current.scale.setScalar(1+amount.current*.1);
+  root.current.scale.setScalar(scale*(1+amount.current*.1));
   materials.uniforms.uTime.value=elapsed.current;materials.uniforms.uHover.value=amount.current;
   root.current.userData.anomalyState={kind:'volumetric-black-hole',id:site.id,absoluteDepth:site.absolute,renderDepth:-pose.z,
    facing:'viewer',anchored:true,hover:amount.current,scale:root.current.scale.x,

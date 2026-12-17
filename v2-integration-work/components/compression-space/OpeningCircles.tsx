@@ -22,16 +22,31 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLElement>(null);
   const letterRow = useRef<HTMLSpanElement>(null);
-  const startFlight = useRef<() => void>();
   const activated = useRef(false);
   const [entering, setEntering] = useState(false);
   const [letterPairs, setLetterPairs] = useState(0);
   const enter = useCallback(() => {
     if (activated.current) return;
     activated.current = true;
+    const duration = window.matchMedia(MOTION_PREFERENCE).matches ? REDUCED_ENTRY_DURATION : ENTRY_DURATION;
+    // Animate the last painted rings on the compositor while WebGL prepares.
+    const frames = duration === REDUCED_ENTRY_DURATION ? [{opacity:1},{opacity:0}] :
+      Array.from({length:31}, (_, index) => {
+        const t = index / 30;
+        const travel = 2 * t * t;
+        const dim = Math.max(0, (t - .7) / .3);
+        const fade = Math.max(0, (t - .76) / .24);
+        return {
+          transform:'scale(' + 1.56 ** travel + ')',
+          filter:'hue-rotate(' + travel * HUE_DEGREES_PER_TRAVEL + 'deg) brightness(' + (1 - .75 * dim * dim) + ')',
+          opacity:1 - fade * fade * (3 - 2 * fade),
+        };
+      });
+    const flight = canvas.current!.animate(frames, {duration,fill:'forwards'});
+    flight.onfinish = onComplete;
     setEntering(true);
     onEnter();
-  }, [onEnter]);
+  }, [onEnter, onComplete]);
 
   useEffect(() => {
     const row = letterRow.current!;
@@ -55,7 +70,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     const render = createOpeningRenderer(ctx);
     const reduced = window.matchMedia(MOTION_PREFERENCE);
     let width = 1, height = 1;
-    let frame = 0, previous = 0, lastPaint = 0, flightStarted: number | undefined;
+    let frame = 0, previous = 0, lastPaint = 0;
     let travel = 0, hue = 0, wheelDrive = 0, wheelVelocity = 0;
     let shownPairs = 0, requestedPairs = 0, lastLetterChange = 0;
     let lastWheel = -Infinity, lastDirection = 0, growthDirection = 0;
@@ -71,8 +86,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       frame = 0;
       const dt = previous ? Math.min(34, now - previous) : 16;
       const animate = !reduced.matches;
-      const duration = animate ? ENTRY_DURATION : REDUCED_ENTRY_DURATION;
-      const progress = flightStarted === undefined ? 0 : Math.max(0, Math.min(1, (now - flightStarted) / duration));
+      if (activated.current) return;
 
       if (animate) {
         const seconds = dt / 1000;
@@ -105,18 +119,12 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
         ripple.y += (hover.y - ripple.y) * pointerFollow;
       }
 
-      const flying = flightStarted !== undefined;
-      if (!lastPaint || flying || (animate && now - lastPaint >= 15)) {
-        const flightTravel = animate ? 2 * progress ** 2 : 0;
-        const aperture = Math.max(0, (progress - .76) / .24);
-        const reveal = aperture ** 2 * (3 - 2 * aperture);
-        render(width, height, animate ? travel + flightTravel : 0,
-          hue + flightTravel * HUE_DEGREES_PER_TRAVEL, reveal,
-          ripple.strength ? ripple : undefined, Math.max(0, (progress - .70) / .30));
+      if (!lastPaint || (animate && now - lastPaint >= 15)) {
+        render(width, height, animate ? travel : 0, hue, 0, ripple.strength ? ripple : undefined);
         lastPaint = now;
       }
 
-      if ((!activated.current && (animate || lettersPending)) || (flying && progress < 1)) {
+      if (animate || lettersPending) {
         previous = now;
         scheduleDraw();
       } else {
@@ -125,6 +133,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     };
 
     const resize = () => {
+      if (activated.current) return;
       const rect = el.getBoundingClientRect();
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
@@ -204,14 +213,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       scheduleDraw();
     };
     reduced.addEventListener('change', motionPreferenceChanged);
-    startFlight.current = () => {
-      if (flightStarted !== undefined) return;
-      flightStarted = performance.now();
-      scheduleDraw();
-    };
-
     return () => {
-      startFlight.current = undefined;
       cancelAnimationFrame(frame);
       observer.disconnect();
       opening.removeEventListener('pointermove', move);
@@ -220,14 +222,6 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
       reduced.removeEventListener('change', motionPreferenceChanged);
     };
   }, []);
-
-  useEffect(() => {
-    if (!entering) return;
-    startFlight.current?.();
-    const duration = window.matchMedia(MOTION_PREFERENCE).matches ? REDUCED_ENTRY_DURATION : ENTRY_DURATION;
-    const timer = setTimeout(onComplete, duration + 20);
-    return () => clearTimeout(timer);
-  }, [entering, onComplete]);
 
   return <section ref={surface} className={'tunnel-opening' + (entering ? ' is-entering' : '')}
     aria-label="隧道.zip 展览开屏" data-state={entering ? 'entering' : 'intro'} data-home-ready={ready}

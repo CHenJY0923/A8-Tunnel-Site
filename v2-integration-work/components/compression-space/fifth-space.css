@@ -124,3 +124,5 @@
 .is-clue-night .fifth-preview-controls{background:#151515;color:#eee;border-color:#666}
 .is-clue-night .fifth-preview-controls button{color:#eee}
 @media(max-width:650px){.is-clue-night .fifth-clue-anchors button{font-size:12px;padding:4px}.is-clue-night .fifth-keyword-en{font-size:10px}}
+
+.is-clue-night .fifth-clue-anchors button:disabled { cursor: default; color: #eee; border-color: #eee; opacity: 1; }

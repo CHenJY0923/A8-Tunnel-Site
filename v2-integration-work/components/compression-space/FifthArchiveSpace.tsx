@@ -530,9 +530,9 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
       {!clueData.unresolved.length&&<p>当前尺度没有待整理档案。</p>}
     </aside>}
     {mode==='clue'&&arrived&&clueData&&<div className="fifth-clue-anchors">
-      {clueData.anchors.filter(a=>a.active).map(a=><button type="button" key={a.id} data-keyword-id={a.id} className={(pinned===a.id?' selected':'')+(a.active?' active-tunnel':'')}
+      {clueData.anchors.map(a=><button type="button" key={a.id} data-keyword-id={a.id} className={(pinned===a.id?' selected':'')+(a.active?' active-tunnel':'')}
         style={{left:(50+a.x*44)+'%',top:(50-a.y*41)+'%'}}
-        aria-pressed={pinned===a.id} onPointerEnter={()=>setKeywordHover(a.id)} onPointerLeave={()=>setKeywordHover(null)}
+        disabled={!a.active} aria-pressed={pinned===a.id} onPointerEnter={()=>setKeywordHover(a.id)} onPointerLeave={()=>setKeywordHover(null)}
         onFocus={()=>setKeywordHover(a.id)} onBlur={()=>setKeywordHover(null)} onClick={()=>scrollToExplorer(a.id)}>{a.label}<span className="fifth-keyword-en" lang="en">{a.english}</span></button>)}
     </div>}
     {mode==='clue'&&arrived&&<button type="button" className="fifth-clue-explore-link" onClick={()=>scrollToExplorer()}>向下滚动，沿尺子展开线索</button>}

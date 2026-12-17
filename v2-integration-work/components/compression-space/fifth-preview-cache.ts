@@ -1,4 +1,5 @@
-import type {Case} from './model-tuned';
+import type {Case as ArchiveCase} from './model-tuned';
+type Case=Pick<ArchiveCase,'id'|'image'>;
 import packUrl from './color-previews.bin?url';
 
 export type FifthPreview={src:string;image:HTMLImageElement;aspect:number};

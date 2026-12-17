@@ -26,7 +26,7 @@ import './tuning.css';
 import OpeningCircles from './OpeningCircles';
 import {entranceProgress} from './world-anchors';
 
-export default function TunnelCompressionHome({archive,skipOpening=false}:{archive:Archive;skipOpening?:boolean}) {
+export default function TunnelCompressionHome({archive,skipOpening=false,preparing=false}:{archive:Archive;skipOpening?:boolean;preparing?:boolean}) {
   // Prepare behind the opening, but never block entry on network/GPU readiness.
   const [entered,setEntered]=useState(()=>skipOpening||!!readTunnelReturn());
   const [opening,setOpening]=useState(()=>!entered);
@@ -42,11 +42,11 @@ export default function TunnelCompressionHome({archive,skipOpening=false}:{archi
   },[]);
   const finishOpening=useCallback(()=>setOpening(false),[]);
   return <><div ref={stage} className={'tunnel-home-stage'+(entered?' is-revealed':'')} aria-hidden={opening||undefined} aria-busy={!ready}>
-    <TunnelScene archive={archive} opening={opening}/></div>
+    <TunnelScene archive={archive} opening={opening||preparing} standby={preparing&&ready}/></div>
     {opening&&<OpeningCircles ready={ready} onEnter={()=>setEntered(true)} onComplete={finishOpening}/>}</>;
 }
 
-function TunnelScene({archive,opening}:{archive:Archive;opening:boolean}) {
+function TunnelScene({archive,opening,standby}:{archive:Archive;opening:boolean;standby:boolean}) {
   const [resume]=useState(readTunnelReturn);
   const [initialProgress]=useState(()=>entranceProgress({...layout(
     typeof window==='undefined'?1253:window.innerWidth,typeof window==='undefined'?833:window.innerHeight),single:DEFAULT_SINGLE_TUNING}));
@@ -257,7 +257,7 @@ function TunnelScene({archive,opening}:{archive:Archive;opening:boolean}) {
           e.stopPropagation();motion.current.activateAnomaly?.(site.id,e.clientX,e.clientY);
         }} onPointerLeave={()=>{motion.current.pointerInside=false;motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;}}>
         <Canvas key="compression-world-stencil-enabled" className="compression-space-world" camera={views.left} events={events}
-          frameloop={tunnelCovered?'never':'always'}
+          frameloop={tunnelCovered?'never':standby?'demand':'always'}
           dpr={[1,1.5]} gl={{antialias:true,stencil:true,powerPreference:'high-performance'}}>
           <World archive={archive} motion={motion} pane={pane} views={views} tunnelMode={tunnelMode}
             tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
@@ -277,7 +277,7 @@ function TunnelScene({archive,opening}:{archive:Archive;opening:boolean}) {
           onLight={()=>setDark(value=>!value)}
           onMode={()=>{motion.current.seekHold=false;setModeChanging(true);setTunnelMode(mode=>mode==='dual'?'single':'dual');}}
           onEnter={()=>{
-            motion.current.openArchiveSpace?.({x:window.innerWidth/2,y:window.innerHeight/2,
+            motion.current.openArchiveSpace?.({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
               width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight});
           }}/>
         <p className="tunnel-interaction-hint">{tunnelMode==='single'||SPACE.cameraRotationEnabled?'按住左键拖动视角 / 滚轮前进 / 点击档案':'滚轮前进 / 点击档案'}</p>

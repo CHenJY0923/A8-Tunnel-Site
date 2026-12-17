@@ -13,7 +13,7 @@ export function readTunnelReturn():TunnelReturn|null{
     const referrer=document.referrer?new URL(document.referrer):null;
     const fromSearch=referrer?.origin===location.origin&&referrer.pathname.replace(/\/+$/,'')==='/A8-Tunnel-Site/search';
     const back=(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward';
-    if(!fromSearch&&!back)return null;
+    if(!fromSearch&&!back&&document.documentElement.dataset.pageTransition!=='active')return null;
     const saved=JSON.parse(sessionStorage.getItem(RETURN_KEY)||'null');
     if(saved?.version!==1||!Number.isFinite(saved.progress)||
       (saved.mode!=='single'&&saved.mode!=='dual')||

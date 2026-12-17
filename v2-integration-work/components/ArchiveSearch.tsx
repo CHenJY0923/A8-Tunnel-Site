@@ -2,10 +2,12 @@
 
 /* eslint-disable react-hooks/immutability -- R3F animation intentionally mutates Three.js objects and refs inside effects/useFrame. */
 
-import { Canvas, ThreeEvent, useFrame, useLoader, useThree } from '@react-three/fiber';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import {ArrowLeft,SlidersHorizontal,X} from 'lucide-react';
+import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
+import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
+import './search-controls.css';
 import SceneReady, { SceneAssetReady } from './SceneReady';
 
 type Entry = {
@@ -122,11 +124,12 @@ const imageVertexShader = `
 `;
 const imageFragmentShader = `
   uniform sampler2D uMap;
+  uniform vec2 uCover;
   uniform float uOpacity;
   uniform float uSaturation;
   varying vec2 vUv;
   void main() {
-    vec4 pixel = texture2D(uMap, vUv);
+    vec4 pixel = texture2D(uMap, (vUv-.5)*uCover+.5);
     if (pixel.a < 0.01) discard;
     float luminance = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
     vec3 muted = mix(vec3(0.72,0.72,0.70),vec3(0.98,0.97,0.28),smoothstep(0.06,0.88,luminance));
@@ -237,36 +240,6 @@ function imageDimensions(_texture: THREE.Texture, size: number): [number, number
   return [longest, longest * 0.75];
 }
 
-function createImageTexture(sourceTexture: THREE.Texture, width = 512) {
-  const source = sourceTexture.image as (CanvasImageSource & {
-    naturalWidth?: number;
-    naturalHeight?: number;
-    width?: number;
-    height?: number;
-  }) | undefined;
-  const sourceWidth = source?.naturalWidth || source?.width || 1;
-  const sourceHeight = source?.naturalHeight || source?.height || 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = width * 0.75;
-  const context = canvas.getContext('2d');
-  if (!context || !source) return new THREE.CanvasTexture(canvas);
-  const coverScale = Math.max(canvas.width / sourceWidth, canvas.height / sourceHeight);
-  const drawWidth = sourceWidth * coverScale;
-  const drawHeight = sourceHeight * coverScale;
-  context.drawImage(
-    source,
-    (canvas.width - drawWidth) / 2,
-    (canvas.height - drawHeight) / 2,
-    drawWidth,
-    drawHeight,
-  );
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 function createMissingTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -334,8 +307,8 @@ function usePlaneMotion({
       desiredPosition.set(0, 0, 0);
       snapPosition = true;
     } else if (state === 'expanding' && target) {
-      const delay = target.order * 0.0024;
-      const progress = easeOutCubic(THREE.MathUtils.clamp((elapsed - delay) / 1.08, 0, 1));
+      const delay = target.order * 0.00072;
+      const progress = easeOutCubic(THREE.MathUtils.clamp((elapsed - delay) / .40, 0, 1));
       const radialScale = layoutMode === 'sphere' ? controlRef.current.radiusScale : 1;
       desiredPosition.set(...target.position).multiplyScalar(radialScale).lerp(origin, 1 - progress);
       visibleScale = entry.id === introId ? 1 : progress;
@@ -398,15 +371,32 @@ function ImageArchivePlane({
   canActivate: () => boolean;
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
-  const sourceTexture = useLoader(THREE.TextureLoader, entry.image);
+  const preview = cachedFifthPreview(entry);
+  const aspect = preview?.aspect ?? 4/3;
   const gl = useThree((renderer) => renderer.gl);
   const meshRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
   const size = target?.size ?? stableSize(entry);
-  const texture = useMemo(() => createImageTexture(sourceTexture, 512), [sourceTexture]);
+  const texture = useMemo(() => {
+    if (!preview) return createMissingTexture();
+    const map = new THREE.Texture(preview.image);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.minFilter = THREE.LinearFilter;
+    map.generateMipmaps = false;
+    map.needsUpdate = true;
+    return map;
+  }, [preview]);
+  useEffect(() => {
+    if (!selected) return;
+    let live = true;
+    loadTunnelPreview(entry).then(({image}) => {
+      if (live) { texture.image = image; texture.needsUpdate = true; }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [selected,entry,texture]);
   const dimensions = useMemo(() => imageDimensions(texture, size), [texture, size]);
   const material = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: texture }, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
+    uniforms: { uMap: { value: texture }, uCover: {value:new THREE.Vector2(Math.min(1,4/3/aspect),Math.min(1,aspect*3/4))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
     vertexShader: imageVertexShader,
     fragmentShader: imageFragmentShader,
     transparent: true,
@@ -414,7 +404,7 @@ function ImageArchivePlane({
     depthTest: true,
     side: THREE.DoubleSide,
     toneMapped: false,
-  }), [texture]);
+  }), [texture,aspect]);
   const interactive = !!target && browseReady;
   const closeStart = useRef<{ opacity: number; saturation: number } | null>(null);
 
@@ -591,7 +581,7 @@ function TextArchivePlane({
   );
 }
 
-function ArchivePlane(props: {
+const ArchivePlane = memo(function ArchivePlane(props: {
   entry: Entry;
   target: LayoutTarget | null;
   state: InteractionState;
@@ -605,7 +595,7 @@ function ArchivePlane(props: {
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
   return props.entry.image ? <ImageArchivePlane {...props} /> : <TextArchivePlane {...props} />;
-}
+});
 
 function SphereGroup({
   archive,
@@ -631,39 +621,31 @@ function SphereGroup({
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const [loadedCount, setLoadedCount] = useState(1);
-  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => new Set());
+  const [loadedCount, setLoadedCount] = useState(30);
+  const resolvedIds = useRef(new Set<string>());
+  const [uploaded, setUploaded] = useState(false);
+  // During staging the square loader covers the canvas. Keep transforms
+  // updating, but skip GPU draws of incomplete batches.
+  useFrame(({ gl, scene, camera }) => {
+    if (uploaded) gl.render(scene, camera);
+  }, 1);
   const assetReady = useCallback((id: string) => {
-    setResolvedIds((previous) => previous.has(id) ? previous : new Set(previous).add(id));
-  }, []);
+    resolvedIds.current.add(id);
+    document.documentElement.dataset.loadedAssets = String(resolvedIds.current.size);
+    if (resolvedIds.current.size === archive.entries.length) setUploaded(true);
+  }, [archive.entries.length]);
   useEffect(() => {
-    document.documentElement.dataset.loadedAssets = String(resolvedIds.size);
     document.documentElement.dataset.totalAssets = String(archive.entries.length);
-  }, [resolvedIds, archive.entries.length]);
+  }, [archive.entries.length]);
   const loadOrder = useMemo(() => {
     const first = archive.entries.find((entry) => entry.id === introId);
     return first ? [first, ...archive.entries.filter((entry) => entry !== first)] : archive.entries;
   }, [archive.entries, introId]);
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let idle: number | undefined;
-    const enqueue = () => {
-      timer = setTimeout(() => {
-        const append = () => {
-          if (!cancelled) setLoadedCount((count) => Math.min(loadOrder.length, count + 6));
-        };
-        if ('requestIdleCallback' in window) idle = window.requestIdleCallback(append, { timeout: 150 });
-        else append();
-      }, 32);
-    };
-    if (loadedCount < loadOrder.length) enqueue();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-    };
-  }, [loadedCount, loadOrder.length]);
+    if (loadedCount >= loadOrder.length) return;
+    const frame = requestAnimationFrame(() => setLoadedCount(count => Math.min(loadOrder.length,count+36)));
+    return () => cancelAnimationFrame(frame);
+  }, [loadedCount,loadOrder.length]);
   useFrame((_, delta) => {
     const group = groupRef.current;
     if (!group) return;
@@ -705,7 +687,7 @@ function SphereGroup({
           />
         </Suspense>
       ))}
-      <SceneReady ready={resolvedIds.size === archive.entries.length} />
+      <SceneReady movingScene ready={browseReady && uploaded} />
     </group>
   );
 }
@@ -1054,6 +1036,12 @@ export default function ArchiveSearch({
     tunnelTypes: new Set(optionSets.tunnelTypes.map((item) => item.id)),
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
+  const [night,setNight] = useState(() => {
+    try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('tunnel-search-theme',night?'night':'day'); } catch { /* optional preference */ }
+  },[night]);
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim());
   const [filters, setFilters] = useState<FilterState>(() => ({
@@ -1151,8 +1139,8 @@ export default function ArchiveSearch({
   const previousSignatureRef = useRef(matchingSignature);
 
   useEffect(() => {
-    const introDelay = reducedMotion ? 80 : 390;
-    const expansionDelay = reducedMotion ? 500 : 1880;
+    const introDelay = reducedMotion ? 0 : 80;
+    const expansionDelay = reducedMotion ? 130 : 680;
     const introTimer = setTimeout(() => transitionTo('introImage'), 0);
     const expandTimer = setTimeout(() => transitionTo('expanding'), introDelay);
     const browseTimer = setTimeout(() => transitionTo('sphereBrowsing'), expansionDelay);
@@ -1287,7 +1275,10 @@ export default function ArchiveSearch({
   };
 
   return (
-    <main className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
+    <main data-theme={night?"night":"day"} className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
+      <button type="button" className="search-theme" aria-pressed={night}
+        aria-label={night?'切换到白天模式':'切换到黑夜模式'} title={night?'白天模式':'黑夜模式'}
+        onClick={()=>setNight(value=>!value)}>{night?<Moon/>:<Sun/>}</button>
       <a className="search-return" href="/A8-Tunnel-Site/" aria-label="返回隧道"><ArrowLeft aria-hidden="true"/><span>返回隧道</span></a>
       <div className="search-stage" onPointerDown={handlePointerDown} onWheel={handleWheel}>
         <Canvas camera={{ position: [0, 0, 0], fov: CAMERA_FOV, near: 0.05, far: 260 }} dpr={[1, 1.45]} gl={{ alpha: true, antialias: true }}>

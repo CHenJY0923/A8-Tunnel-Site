@@ -1,4 +1,4 @@
-import {lazy,Suspense,useState,useEffect,useCallback} from 'react';
+import {startTransition,lazy,Suspense,useState,useEffect,useCallback} from 'react';
 import {loadTunnelPreview,preloadColorPack,warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
@@ -10,17 +10,20 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
  const [resuming] = useState(() => !!readTunnelReturn());
  useEffect(() => {
    if (resuming) return;
+   delete document.documentElement.dataset.pageTransition;
+   void loadHome().catch(() => {});
    for (const entry of archive.entries) {
      if (entry.category === 'E1') void loadTunnelPreview(entry).catch(() => {});
    }
    void preloadColorPack();
-   const timer = window.setTimeout(() => { void loadHome().catch(() => {}); }, 180);
+   void warmFifthPreviews(archive.entries, 6);
+   const timer = window.setTimeout(() => {
+     startTransition(() => setLoadScene(true));
+   }, 150);
    return () => clearTimeout(timer);
  }, [archive, resuming]);
  const [loadScene, setLoadScene] = useState(resuming);
- useEffect(() => {
-   if (loadScene) void warmFifthPreviews(archive.entries);
- }, [loadScene, archive]);
+
  const [opening, setOpening] = useState(!resuming);
  const [ready, setReady] = useState(false);
  useEffect(() => {
@@ -31,8 +34,8 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
  const finish = useCallback(() => setOpening(false), []);
  return <>
    {loadScene && <div ref={node => { if (node) node.inert = opening; }} aria-hidden={opening || undefined}>
-     <Suspense fallback={<main className="tunnel-entry-loading" role="status">正在进入隧道…</main>}>
-       <Home archive={archive} skipOpening/>
+     <Suspense fallback={null}>
+       <Home archive={archive} skipOpening preparing={opening}/>
      </Suspense>
    </div>}
    {opening && <OpeningCircles ready={ready} onEnter={() => setLoadScene(true)} onComplete={finish}/>}

@@ -14,7 +14,7 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
   const covered=useRef(false),diagnosticAt=useRef(0);
   const timing=useRef({frames:0,totalMs:0,maxMs:0,slowFrames:0});
   const done=useRef(false);
-  const warmFrames=useRef(0);
+  const warmFrames=useRef(0),startedAt=useRef(0);
   const startZ=FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE;
   const ringZ=useMemo(()=>{
     const list=[startZ-TIME_TUNNEL.gateDistance];
@@ -40,7 +40,9 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
     // Present the prepared portal before advancing the clock. Shader setup
     // must not consume the visible entry portion of the journey.
     if(warmFrames.current++>=2){
-      elapsedClock.current+=Math.min(dt,.05);
+      const now=performance.now();
+      if(!startedAt.current)startedAt.current=now;
+      elapsedClock.current=(now-startedAt.current)/1250*TIME_TUNNEL.duration;
       const sample=timing.current;
       sample.frames++;sample.totalMs+=dt*1000;sample.maxMs=Math.max(sample.maxMs,dt*1000);
       if(dt>.05)sample.slowFrames++;

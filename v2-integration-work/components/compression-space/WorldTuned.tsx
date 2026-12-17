@@ -536,11 +536,14 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     onAnomaly(archiveDestinations(tunnelMode==='single'?[...plan.tracks,...densePlan,...finiteTail]:plan.tracks,
       l,denseOrigin,tunnelMode,motion.current.progress,rightProgress.current),anchor);
   };
-  const [resolvedAssets,setResolvedAssets]=useState<Set<string>>(()=>new Set());
-  const assetReady=useCallback((id:string)=>{
-    setResolvedAssets(previous=>previous.has(id)?previous:new Set(previous).add(id));
-  },[]);
-  const sceneReady=plan.tracks.every(track=>resolvedAssets.has(track.entry.id));
+  // Each mesh updates its own texture. Re-render the whole gallery just once
+  // when the last required preview has landed, not on every image decode.
+  const resolvedAssets=useRef(new Set<string>());
+  const [sceneReady,setSceneReady]=useState(false);
+  const assetReady=useCallback((id:string)=>{resolvedAssets.current.add(id);},[]);
+  useFrame(()=>{
+    if(!sceneReady&&plan.tracks.every(track=>resolvedAssets.current.has(track.entry.id)))setSceneReady(true);
+  });
   const hoverRay=useMemo(()=>new THREE.Raycaster(),[]);
   motion.current.activateAnomaly=(siteId,clientX,clientY)=>{
     scene.updateMatrixWorld(true);
