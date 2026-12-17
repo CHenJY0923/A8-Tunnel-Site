@@ -1,11 +1,16 @@
 import * as THREE from 'three';
+import {loadFifthPreview} from './fifth-preview-cache';
 import { SPACE, type Case } from './model-square';
 export type Pictures = { color: THREE.Texture; label: THREE.Texture;
   stripColor: THREE.Texture; labelFraction: number; aspect:number };
 const cache = new Map<string, Promise<Pictures>>();
 const waiting: (()=>void)[] = []; let active = 0;
-function enqueue(run: ()=>void) { waiting.push(run); drain(); }
-function drain() { while(active<4 && waiting.length) { active++; waiting.shift()!(); } }
+function enqueue(run: ()=>void, entrance:boolean) {
+  if(entrance)waiting.unshift(run);
+  else waiting.push(run);
+  drain();
+}
+function drain() { while(active<8 && waiting.length) { active++; waiting.shift()!(); } }
 function canvasTexture(c:HTMLCanvasElement,anisotropy:number) {
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
   t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter;
@@ -44,9 +49,7 @@ function whiteFrame(image:HTMLImageElement){
 export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=false): Promise<Pictures> {
   const key=entry.id+':'+entry.image+(natural?':natural':':square'); const found=cache.get(key); if(found) return found;
   const pending=new Promise<Pictures>(resolve=>enqueue(()=>{
-    const image=new Image();image.decoding='async';
-    const original=entry.image;
-    const preview=original?.includes('/images/catalogue/')?original.replace('/images/catalogue/','/images/tunnel-preview/').replace(/\.[^/.]+$/,'.webp'):original;
+    let image:HTMLImageElement;
     let completed=false;
     const timeout=setTimeout(()=>finish(false),20000);
     const finish=(loaded:boolean)=>{
@@ -83,9 +86,10 @@ export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=fal
       active--;drain();
     };
     // Yield between image decodes/texture allocations so input and paint can run.
-    image.onload=()=>setTimeout(()=>finish(image.naturalWidth>0),0);
-    image.onerror=()=>{if(!completed&&image.getAttribute('src')!==original&&original)image.src=original;else finish(false);};
-    if(preview)image.src=preview;else finish(false);
-  }));
+    loadFifthPreview(entry).then(preview=>{
+      image=preview.image;
+      setTimeout(()=>finish(true),0);
+    },()=>finish(false));
+  },entry.category==='E1'));
   cache.set(key,pending); return pending;
 }

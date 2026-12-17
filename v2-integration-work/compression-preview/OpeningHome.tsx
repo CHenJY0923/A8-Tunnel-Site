@@ -1,12 +1,20 @@
 import {lazy,Suspense,useState,useEffect,useCallback} from 'react';
+import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
 
-// Do not request or execute the WebGL module while the opening is interactive.
-const Home=lazy(()=>import('../components/compression-space/TunnelCompressionHomeTuned'));
+const loadHome=()=>import('../components/compression-space/TunnelCompressionHomeTuned');
+const Home=lazy(loadHome);
 
 export default function OpeningHome({archive}: {archive:Parameters<typeof import('../components/compression-space/TunnelCompressionHomeTuned').default>[0]['archive']}){
  const [resuming] = useState(() => !!readTunnelReturn());
+ useEffect(() => {
+   if (resuming) return;
+   // Load the shuffled entrance first, followed by the first material stations.
+   void warmFifthPreviews(archive.entries.filter(entry => entry.category === 'E1' || entry.category === 'MM'));
+   const timer = window.setTimeout(() => { void loadHome().catch(() => {}); }, 180);
+   return () => clearTimeout(timer);
+ }, [archive, resuming]);
  const [loadScene, setLoadScene] = useState(resuming);
  const [opening, setOpening] = useState(!resuming);
  const [ready, setReady] = useState(false);

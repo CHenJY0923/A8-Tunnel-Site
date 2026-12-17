@@ -1,7 +1,4 @@
 import type {Case} from './model-tuned';
-import profiles from './fifth-image-colors.json';
-
-const urls=import.meta.glob('./fifth-previews/*.webp',{eager:true,query:'?url',import:'default'}) as Record<string,string>;
 export type FifthPreview={src:string;image:HTMLImageElement;aspect:number};
 const ready=new Map<string,FifthPreview>(),pending=new Map<string,Promise<FifthPreview>>();
 const key=(entry:Case)=>entry.id+'|'+entry.image;
@@ -16,10 +13,15 @@ export function loadFifthPreview(entry:Case):Promise<FifthPreview>{
       const value={src:image.src,image,aspect:image.naturalWidth/image.naturalHeight};
       ready.set(id,value);resolve(value);
     };
-    image.onerror=()=>{pending.delete(id);reject(new Error('Archive preview failed: '+entry.id));};
-    const profile=(profiles as Record<string,{image:string}>)[entry.id];
-    image.src=(profile?.image===entry.image?urls[`./fifth-previews/${entry.id}.webp`]:null)??entry.image;
-  });pending.set(id,promise);return promise;
+    const preview=entry.image.replace('/images/catalogue/','/images/tunnel-preview/').replace(/\.[^/.]+$/,'.webp');
+    image.onerror=()=>{
+      if(image.getAttribute('src')!==entry.image){image.src=entry.image;return;}
+      reject(new Error('Archive preview failed: '+entry.id));
+    };
+    image.src=entry.image.includes('/images/catalogue/')?preview:entry.image;
+  }).finally(()=>pending.delete(id));
+  pending.set(id,promise);
+  return promise;
 }
 export async function warmFifthPreviews(entries:Case[]){
   const queue=[...new Map(entries.filter(e=>e.image).map(e=>[key(e),e])).values()];

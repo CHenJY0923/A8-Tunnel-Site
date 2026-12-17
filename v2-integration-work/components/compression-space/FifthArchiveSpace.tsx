@@ -13,7 +13,7 @@ import {initialPortalClip,TRAVEL_DISTANCE,type PortalAnchor,type TransitState} f
 import './fifth-space.css';
 import {FIFTH_HOVER,coverUV,isForegroundFrame} from './fifth-hover-layers';
 import {createFramePicker} from './fifth-picking';
-import {clueLayout,clueFrameCapacity,CLUE_DENSITY,CLUE_SECONDS,type ClueScale} from './fifth-clue';
+import {SCALE_KEYWORDS,clueLayout,clueFrameCapacity,CLUE_DENSITY,CLUE_SECONDS,type ClueScale} from './fifth-clue';
 import ClueRelations from './ClueRelations';
 import ClueExplorer from './ClueExplorer';
 import {ArchiveDetailCard} from './ArchiveChrome';
@@ -22,7 +22,6 @@ const FRAME_STROKE_PIXELS=1;
 
 type Input={x:number;y:number;inside:boolean;revision:number;manual:number|null;click:boolean;keyboard:boolean;zoom:number};
 const compressedVertex=`
-attribute vec4 archiveTile;
 attribute vec3 archiveTint;
 attribute vec2 archiveStyle;
 attribute vec2 archiveStroke;
@@ -30,7 +29,6 @@ attribute vec2 inset;
 attribute vec3 archiveIdentity;
 attribute float archiveDepth;
 varying vec2 vUv;
-varying vec4 vTile;
 varying vec3 vTint;
 varying vec2 vStyle;
 varying vec2 vStroke;
@@ -38,14 +36,14 @@ varying float vIndex,vDepth;
 varying float vTunnel,vLocalDepth;
 void main(){
  vec3 p=position;p.xy+=inset*min(archiveStroke*2.2,vec2(0.5));
- vUv=p.xy+0.5;vTile=archiveTile;vTint=archiveTint;vStyle=archiveStyle;vStroke=archiveStroke;
+ vUv=p.xy+0.5;vTint=archiveTint;vStyle=archiveStyle;vStroke=archiveStroke;
  vIndex=archiveIdentity.x;vDepth=archiveDepth;
  vTunnel=archiveIdentity.y;vLocalDepth=archiveIdentity.z;
  gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.0);}`;
 // Every archive uses the same continuous, flat-colour hairline border.
 const compressedFragment=`
-uniform sampler2D uAtlas;uniform float uActive,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueNight;
-varying vec2 vUv;varying vec4 vTile;varying vec3 vTint;varying float vIndex,vDepth;
+uniform float uActive,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueNight;
+varying vec2 vUv;varying vec3 vTint;varying float vIndex,vDepth;
 varying vec2 vStyle;
 varying vec2 vStroke;
 varying float vTunnel,vLocalDepth;
@@ -96,20 +94,15 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const tunnelIds=useMemo(()=>new Map([...new Set([...frames.map(f=>f.channelId),...clue.anchors.map(a=>a.id)])].map((id,i)=>[id,i])),[frames]);
   const picker=useMemo(()=>createFramePicker(frames),[frames]);
   useEffect(()=>()=>picker.dispose(),[picker]);
-  const [atlas,setAtlas]=useState<THREE.Texture|null>(null);
   const [active,setActive]=useState<number|null>(null);
   const current=useRef<number|null>(null),leaveAge=useRef(0);
   const inputRevision=useRef(-1),manual=useRef<number|null>(null);
   const lastCameraZ=useRef(FIFTH_SPACE.cameraZ);
   const expanded=useRef<THREE.Mesh>(null);
   const frontFade=useRef({progress:0,depth:-1,tunnel:-1,channel:''});
-  const [image,setImage]=useState<{texture:THREE.Texture;aspect:number;archiveId:string}|null>(null);
-  const sourceCache=useRef(new Map<string,{texture:THREE.Texture;aspect:number}>());
-  const ownedTextures=useRef<THREE.Texture[]>([]);
+  const [image,setImage]=useState<{texture:THREE.Texture;aspect:number;src:string;archiveId:string}|null>(null);
+  const sourceCache=useRef(new Map<string,{texture:THREE.Texture;aspect:number;src:string}>());
   const liveSpace=useRef(true);
-  const tiles=useMemo(()=>Array.from(new Map(items.map(item=>[item.entry.id,item.entry])).values()),[items]);
-  const tileIndex=useMemo(()=>new Map(tiles.map((entry,i)=>[entry.id,i])),[tiles]);
-  const cols=16,rows=Math.max(1,Math.ceil(tiles.length/cols)),tileSize=64;
   const geometry=useMemo(()=>{
     // Rasterize only four border bands, not hundreds of full transparent
     // interiors. All bands keep real perspective depth.
@@ -125,15 +118,11 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       const n=i*4;triangleIndices.push(n,n+1,n+2,n,n+2,n+3);});
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geometry.setAttribute('inset',new THREE.Float32BufferAttribute(insets,2));geometry.setIndex(triangleIndices);
-    const uv=new Float32Array(frames.length*4),colors=new Float32Array(frames.length*3);
+    const colors=new Float32Array(frames.length*3);
     // Pack identity into one attribute to stay within WebGL vertex-attribute
     // limits alongside the four locations consumed by instanceMatrix.
     const identities=new Float32Array(frames.length*3),depths=new Float32Array(frames.length),styles=new Float32Array(frames.length*2),strokes=new Float32Array(frames.length*2);
     frames.forEach((frame,i)=>{
-      const tile=tileIndex.get(frame.strokeEntryId)??0;
-      // CanvasTexture flips Y. Inset each tile to avoid neighbouring pictures.
-      uv.set([(tile%cols+.5/tileSize)/cols,1-(Math.floor(tile/cols)+1-.5/tileSize)/rows,
-        (1-1/tileSize)/cols,(1-1/tileSize)/rows],i*4);
       frame.tint.toArray(colors,i*3);styles.set([frame.edgeWidth,frame.opacity],i*2);
       const distance=FIFTH_SPACE.cameraZ-frame.position.z;
       const pixelScale=size.height/(2*Math.tan(FIFTH_SPACE.fov*Math.PI/360)*distance);
@@ -142,16 +131,15 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
         Math.min(.49,stroke/(frame.height*pixelScale))],i*2);
       identities.set([i,tunnelIds.get(frame.channelId)!,frame.depthIndex],i*3);depths[i]=frame.depthFraction;
     });
-    geometry.setAttribute('archiveTile',new THREE.InstancedBufferAttribute(uv,4));
     geometry.setAttribute('archiveTint',new THREE.InstancedBufferAttribute(colors,3));
     geometry.setAttribute('archiveIdentity',new THREE.InstancedBufferAttribute(identities,3));
     geometry.setAttribute('archiveDepth',new THREE.InstancedBufferAttribute(depths,1));
     geometry.setAttribute('archiveStyle',new THREE.InstancedBufferAttribute(styles,2));
     geometry.setAttribute('archiveStroke',new THREE.InstancedBufferAttribute(strokes,2));
     return geometry;
-  },[frames,tileIndex,rows,size.height,tunnelIds]);
+  },[frames,size.height,tunnelIds]);
   const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:compressedVertex,fragmentShader:compressedFragment,
-    uniforms:{uAtlas:{value:null},uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0}},transparent:true,
+    uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
@@ -168,23 +156,43 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       dummy.scale.set(frame.width,frame.height,1);dummy.updateMatrix();instanced.current!.setMatrixAt(frame.index,dummy.matrix);});
     instanced.current.instanceMatrix.needsUpdate=true;
     current.current=null;setActive(null);onActive(null);
-  },[frames,atlas,geometry]);
+  },[frames,geometry]);
+  const prepareImage=useCallback((key:string,preview:FifthPreview)=>{
+    const cached=sourceCache.current.get(key);
+    if(cached)return cached;
+    // The inset uses the original preview. The moving frame only needs a small texture.
+    const canvas=document.createElement('canvas');
+    const {naturalWidth:w,naturalHeight:h}=preview.image;
+    const ratio=Math.min(1,384/Math.max(w,h));
+    canvas.width=Math.max(1,Math.round(w*ratio));
+    canvas.height=Math.max(1,Math.round(h*ratio));
+    canvas.getContext('2d')!.drawImage(preview.image,0,0,canvas.width,canvas.height);
+    const texture=new THREE.CanvasTexture(canvas);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.minFilter=THREE.LinearFilter;
+    texture.generateMipmaps=false;
+    gl.initTexture(texture);
+    const value={texture,aspect:preview.aspect,src:preview.src};
+    sourceCache.current.set(key,value);
+    return value;
+  },[gl]);
   useEffect(()=>{
-    let live=true;const canvas=document.createElement('canvas');canvas.width=cols*tileSize;canvas.height=rows*tileSize;
-    const ctx=canvas.getContext('2d')!;ctx.fillStyle='#333';ctx.fillRect(0,0,canvas.width,canvas.height);
-    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
-    setAtlas(texture);material.uniforms.uAtlas.value=texture;
-    Promise.all(tiles.map(async(entry,i)=>{
-      try {
-        const loaded=await loadFifthPreview(entry);if(!live)return;
-        // Preserve the original square cover sampling without allocating the
-        // full-size wall/strip/label textures for every atlas tile.
-        const w=loaded.image.naturalWidth,h=loaded.image.naturalHeight,s=Math.min(w,h);
-        ctx.drawImage(loaded.image,(w-s)/2,(h-s)/2,s,s,i%cols*tileSize,Math.floor(i/cols)*tileSize,tileSize,tileSize);
-      }catch{/* keep the neutral tile when an archive asset is unavailable */}
-    })).then(()=>{if(live)texture.needsUpdate=true;});
-    return()=>{live=false;texture.dispose();};
-  },[tiles,rows,gl,material]);
+    const entries=[...new Map(colorFrames.filter(f=>f.destination)
+      .map(f=>[f.destination!.entry.id,f.destination!.entry])).values()];
+    let frame=0;
+    const upload=()=>{
+      const start=performance.now();
+      for(const entry of entries){
+        if(sourceCache.current.has(entry.image))continue;
+        const preview=cachedFifthPreview(entry);
+        if(preview)prepareImage(entry.image,preview);
+        if(performance.now()-start>3)break;
+      }
+      if(transit.current.active && sourceCache.current.size<entries.length)frame=requestAnimationFrame(upload);
+    };
+    frame=requestAnimationFrame(upload);
+    return()=>cancelAnimationFrame(frame);
+  },[colorFrames,prepareImage,transit]);
   useEffect(()=>{
     let live=true;setImage(null);
     if(active===null)return;
@@ -192,16 +200,13 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     if(!entry)return;
     const show=(preview:FifthPreview)=>{
       if(!live||!liveSpace.current)return;
-      let value=sourceCache.current.get(entry.image);
-      if(!value){const texture=new THREE.Texture(preview.image);texture.colorSpace=THREE.SRGBColorSpace;
-        texture.needsUpdate=true;texture.anisotropy=Math.min(8,gl.capabilities.getMaxAnisotropy());
-        ownedTextures.current.push(texture);value={texture,aspect:preview.aspect};sourceCache.current.set(entry.image,value);}
+      const value=prepareImage(entry.image,preview);
       imageMaterial.uniforms.uImage.value=value.texture;setImage({...value,archiveId:entry.id});
     };
     const cached=cachedFifthPreview(entry);
     if(cached)show(cached);else loadFifthPreview(entry).then(show).catch(()=>{});
     return()=>{live=false;};
-  },[active,frames,gl,imageMaterial]);
+  },[active,frames,prepareImage,imageMaterial]);
   useEffect(()=>{
     if(root.current)root.current.dataset.colorAssignment=JSON.stringify({
       assigned:colorFrames.filter(f=>f.destination).length,empty:colorFrames.filter(f=>!f.destination).length,
@@ -210,7 +215,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
         instanceId:f.destination!.instanceId,color:'#'+f.tint.getHexString()}))});
   },[frames,root]);
   useEffect(()=>()=>{geometry.dispose();},[geometry]);
-  useEffect(()=>{liveSpace.current=true;return()=>{liveSpace.current=false;material.dispose();imageMaterial.dispose();ownedTextures.current.forEach(t=>t.dispose());};},[material,imageMaterial]);
+  useEffect(()=>{liveSpace.current=true;return()=>{liveSpace.current=false;material.dispose();imageMaterial.dispose();sourceCache.current.forEach(value=>value.texture.dispose());sourceCache.current.clear();};},[material,imageMaterial]);
   const work=useMemo(()=>({ray:new THREE.Raycaster(),ndc:new THREE.Vector2(),v:new THREE.Vector3(),target:new THREE.Vector3(),
     rotation:new THREE.Quaternion(),points:Array.from({length:4},()=>new THREE.Vector2())}),[]);
   const activate=(index:number|null)=>{
@@ -274,15 +279,16 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
       colors.setXYZ(i,THREE.MathUtils.lerp(base.tint.r,neutral,mix),THREE.MathUtils.lerp(base.tint.g,neutral,mix),THREE.MathUtils.lerp(base.tint.b,neutral,mix));
       f.channelId=mix===1?end.channelId:base.channelId;f.depthIndex=mix===1?end.depthIndex:base.depthIndex;
       f.destination=mix===1?(clue.frames.get(i)?.destination??null):i<colorFrames.length?base.destination:null;
-      const tile=tileIndex.get((mix>.5?end.destination?.entry.id:base.strokeEntryId)??base.strokeEntryId)??0;
-      geometry.getAttribute('archiveTile').setXYZW(i,(tile%cols+.5/tileSize)/cols,1-(Math.floor(tile/cols)+1-.5/tileSize)/rows,(1-1/tileSize)/cols,(1-1/tileSize)/rows);
       identities.setXYZ(i,i,tunnelIds.get(f.channelId)!,f.depthIndex);
       f.corners.forEach((c,k)=>{const u=k===0||k===3?-.5:.5,v=k<2?-.5:.5;c.set(u*f.width,v*f.height,0).applyQuaternion(f.quaternion).add(f.position);});
       transform.position.copy(f.position);transform.quaternion.copy(f.quaternion);transform.scale.set(f.width,f.height,1);transform.updateMatrix();
       instanced.current?.setMatrixAt(i,transform.matrix);
     });
-    if(instanced.current)instanced.current.instanceMatrix.needsUpdate=true;
-    geometry.getAttribute('archiveTile').needsUpdate=true;colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
+    if(instanced.current){
+      instanced.current.count=moving?frames.length:mode==='clue'?clue.visibleCount:colorFrames.length;
+      instanced.current.instanceMatrix.needsUpdate=true;
+    }
+    colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
     picker.update(frames);layoutDirty.current=false;
     }
     if(wasMoving.current&&!moving){onSettled();inputRevision.current=-1;}
@@ -327,6 +333,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     material.uniforms.uActive.value=current.current??-1;
     const displayFrame=active===null?null:frames[active];
     const photoVisible=!!frame&&active===frame.index&&image?.archiveId===frame.destination?.entry.id&&!!expanded.current;
+    if(expanded.current)expanded.current.visible=photoVisible;
     const fade=frontFade.current;
     if(photoVisible){
       const tunnel=tunnelIds.get(frame.channelId)!;
@@ -350,7 +357,7 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     if(root.current){root.current.dataset.fifthState=JSON.stringify({count:mode==='clue'?clue.visibleCount:colorFrames.length,branches:mode==='clue'?clue.anchors.filter(a=>a.active).length:8,interactive:true,active:frame?.index??null,
       archiveId:frame?.destination?.entry.id??null,instanceId:frame?.destination?.instanceId??null,
       cameraZ:camera.position.z,cameraFov:(camera as THREE.PerspectiveCamera).fov,zoom:state.zoom,
-      imageSource:image?.texture.image?.src??null,
+      imageSource:image?.src??null,
       channel:frame?.channelId??null,depthIndex:frame?.depthIndex??null,
       unfold:photoVisible?1:0,imageAspect:image?.aspect??null,imageScale:expanded.current?.scale.toArray()??null,
       displayedIndex:photoVisible?displayFrame?.index??null:null,returning:false,reveal:photoVisible?1:0,pull:0,
@@ -366,8 +373,8 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   return <>
     <color attach="background" args={['#000']}/>
     {mode==='clue'&&!wasMoving.current&&<ClueRelations layout={clue} focus={focus} archiveId={null}/> }
-    {atlas&&<instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>}
-    {active!==null&&image?.archiveId===frames[active].destination?.entry.id&&<mesh ref={expanded} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>}
+    <instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>
+    <mesh ref={expanded} visible={false} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>
   </>;
 }
 
@@ -531,14 +538,15 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
       {!clueData.unresolved.length&&<p>当前尺度没有待整理档案。</p>}
     </aside>}
     {mode==='clue'&&arrived&&clueData&&<div className="fifth-clue-anchors">
-      {clueData.anchors.map((a,i)=><button type="button" key={a.id} data-keyword-id={a.id} className={(pinned===a.id?' selected':'')+(a.active?' active-tunnel':'')}
+      {clueData.anchors.filter(a=>a.active).map(a=><button type="button" key={a.id} data-keyword-id={a.id} className={(pinned===a.id?' selected':'')+(a.active?' active-tunnel':'')}
         style={{left:(50+a.x*44)+'%',top:(50-a.y*41)+'%'}}
         aria-pressed={pinned===a.id} onPointerEnter={()=>setKeywordHover(a.id)} onPointerLeave={()=>setKeywordHover(null)}
         onFocus={()=>setKeywordHover(a.id)} onBlur={()=>setKeywordHover(null)} onClick={()=>scrollToExplorer(a.id)}>{a.label}<span className="fifth-keyword-en" lang="en">{a.english}</span></button>)}
     </div>}
     {mode==='clue'&&arrived&&<button type="button" className="fifth-clue-explore-link" onClick={()=>scrollToExplorer()}>向下滚动，沿尺子展开线索</button>}
     {mode==='clue'&&arrived&&items&&<div ref={explorer} className="clue-explorer-host">
-      <ClueExplorer items={items} keyword={explorerKeyword}
+      <ClueExplorer key={clueScale} items={items} scale={clueScale}
+        keyword={SCALE_KEYWORDS[clueScale].includes(explorerKeyword)?explorerKeyword:SCALE_KEYWORDS[clueScale][0]}
         onKeyword={value=>{setExplorerKeyword(value);setPinned(value);setKeywordHover(null);}}
         onInspect={inspect} onReturn={()=>root.current?.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}/>
     </div>}

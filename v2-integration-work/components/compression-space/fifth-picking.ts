@@ -17,19 +17,21 @@ export function createFramePicker(frames:PickFrame[]){
     mesh.userData={frameIndex:frame.index,tunnelId:frame.channelId,localDepth:frame.depthIndex,
       archiveId:frame.destination?.entry.id??''};return mesh;
   });
+  const enabled:THREE.Mesh[]=[];
   const hits:THREE.Intersection[]=[];
   return {planes,
     update(frames:PickFrame[]){
+      enabled.length=0;
       for(const mesh of planes){const frame=frames[mesh.userData.frameIndex];
-        mesh.userData.enabled=!!frame.destination;
+        if(!frame.destination)continue;
+        enabled.push(mesh);
         mesh.userData.archiveId=frame.destination?.entry.id??'';
         mesh.userData.tunnelId=frame.channelId;mesh.userData.localDepth=frame.depthIndex;
         mesh.matrix.compose(frame.position,frame.quaternion,scale.set(frame.width,frame.height,1));mesh.matrixWorld.copy(mesh.matrix);
       }
     },
     pick(ray:THREE.Raycaster,current:number|null,edgeIntent?:(index:number)=>boolean):number|null{
-      hits.length=0;ray.intersectObjects(planes,false,hits);
-      for(let i=hits.length-1;i>=0;i--)if(hits[i].object.userData.enabled===false)hits.splice(i,1);
+      hits.length=0;ray.intersectObjects(enabled,false,hits);
       // A selected archive owns its ENTIRE rectangle, including its centre.
       // Never switch to geometry behind it while the pointer remains inside.
       if(current!==null&&hits.some(hit=>hit.object.userData.frameIndex===current))return current;

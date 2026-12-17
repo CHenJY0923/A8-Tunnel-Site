@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {Case} from './model-tuned';
 import type {ArchiveDestination} from './archive-destinations';
 import {FIFTH_SPACE,type ArchiveFrame} from './fifth-layout';
 import {scaleOfArchiveEntry,type IndexScale} from './index-data';
@@ -28,7 +29,22 @@ export const KEYWORD_ENGLISH:Record<string,string>={
  '遮蔽':'Concealment','跳转':'Jump','循环':'Loop','折叠':'Folding',
 };
 export const KEYWORD_COORDINATES:Record<string,[number,number]>=Object.fromEntries(words.map((w,i)=>[w,[[-.82,-.28,.28,.82][i%4],[.78,.30,-.30,-.78][Math.floor(i/4)]]]));
-export const SCALE_KEYWORDS:Record<ClueScale,string[]>={all:words,Mm:words,M:words,Km:words,Ly:words};
+export const SCALE_KEYWORDS:Record<ClueScale,string[]>={
+ all:words,
+ Mm:['劳动','构造','掘进','输运'],
+ M:['生存','劳动','阈限','异化','感知','记忆','遮蔽'],
+ Km:['交往','记忆','构造','掘进','输运','联通'],
+ Ly:['阈限','异化','感知','想象','遮蔽','跳转','循环','折叠'],
+};
+
+// Keep each case under its strongest existing tags for its own scale.
+// Entrance and exit cases belong to the complete index only.
+export function clueKeywords(entry:Case,scale:ClueScale){
+ const boundary=entry.category==='E1'||entry.category==='E2';
+ const group=boundary?'all':scaleOfArchiveEntry(entry.id,entry.category);
+ if(scale!=='all'&&group!==scale)return [];
+ return SCALE_KEYWORDS[group].filter(word=>entry.tags.includes(word));
+}
 
 export function clueLayout(base:ArchiveFrame[],aspect:number,scale:ClueScale='all',viewportHeight=940,destinations?:ArchiveDestination[]){
  const all=[...new Map((destinations??base.filter(f=>f.destination).map(f=>f.destination!)).map(d=>[d.entry.id,d])).values()].sort((a,b)=>a.entry.id.localeCompare(b.entry.id,undefined,{numeric:true}));
@@ -37,8 +53,7 @@ export function clueLayout(base:ArchiveFrame[],aspect:number,scale:ClueScale='al
  const anchors=words.map((id,index)=>({id,keywordId:id,label:id,english:KEYWORD_ENGLISH[id],x:KEYWORD_COORDINATES[id][0],y:KEYWORD_COORDINATES[id][1],count:0,relatedArchiveIds:[] as string[],primaryGroup:id,weight:0,outer:[0,0,0,0],secondary:false,index,active:false,displayCount:0}));
  const records=new Map<string,{primary:string;secondary:string[];evidence:string[]}>();
  for(const d of unique){
-  // Exact workbook tags, including every membership of multi-tag cases.
-  const matches=words.filter(w=>(d.entry.tags??[]).includes(w));
+  const matches=clueKeywords(d.entry,scale);
   records.set(d.entry.id,{primary:matches[0]??'待整理',secondary:matches.slice(1),evidence:matches.map(w=>'表格标签：'+w)});
   for(const word of matches){
    const anchor=anchors.find(a=>a.id===word)!;
@@ -54,7 +69,7 @@ export function clueLayout(base:ArchiveFrame[],aspect:number,scale:ClueScale='al
  // Reuse the existing instanced frame capacity. Repetition changes presentation
  // slots only; real archive IDs, resources and tunnel destinations stay intact.
  for(const a of active){
-  const pool=unique.filter(d=>(d.entry.tags??[]).includes(a.id));
+  const pool=unique.filter(d=>a.relatedArchiveIds.includes(d.entry.id));
   const available=Math.floor(base.length/Math.max(1,active.length));
   const projectedLength=Math.max(Math.abs(a.x)*.44*viewportHeight*aspect,Math.abs(a.y)*.41*viewportHeight);
   const count=Math.min(available,CLUE_DENSITY.maxFrames,Math.max(pool.length,CLUE_DENSITY.minFrames,Math.round(projectedLength/CLUE_DENSITY.spacingPixels)));

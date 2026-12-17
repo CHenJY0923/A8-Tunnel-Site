@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {GripHorizontal} from 'lucide-react';
 import type {ArchiveDestination} from './archive-destinations';
-import {CLUE_WORDS,KEYWORD_ENGLISH} from './fifth-clue';
+import {SCALE_KEYWORDS,KEYWORD_ENGLISH,type ClueScale} from './fifth-clue';
 import {clueExplorerCases,clueExplorerBranches,centeredClueIndex,CLUE_RULER_STEP} from './clue-explorer';
 import {cachedFifthPreview,loadFifthPreview} from './fifth-preview-cache';
 import './clue-explorer.css';
@@ -23,10 +23,11 @@ function CaseNode({item,onInspect}:{item:ArchiveDestination;onInspect:(item:Arch
  </button>;
 }
 
-type Props={items:ArchiveDestination[];keyword:string;
+type Props={scale:ClueScale;items:ArchiveDestination[];keyword:string;
  onKeyword:(keyword:string)=>void;onInspect:(item:ArchiveDestination)=>void;onReturn:()=>void};
 
-export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn}:Props){
+export default function ClueExplorer({items,scale,keyword,onKeyword,onInspect,onReturn}:Props){
+ const words=SCALE_KEYWORDS[scale];
  const rail=useRef<HTMLDivElement>(null),allCases=useRef<HTMLDivElement>(null);
  const [railWidth,setRailWidth]=useState(0),[showAll,setShowAll]=useState(false),[query,setQuery]=useState('');
  const [dragging,setDragging]=useState(false);
@@ -36,7 +37,7 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
  const measuredWidth=useRef(0),resizing=useRef(false);
  const scrollFrame=useRef(0),settleTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const targetLeft=(word:string)=>{
-  const el=rail.current,button=el?.querySelectorAll<HTMLButtonElement>('.clue-ruler-word')[CLUE_WORDS.indexOf(word as typeof CLUE_WORDS[number])];
+  const el=rail.current,button=el?.querySelectorAll<HTMLButtonElement>('.clue-ruler-word')[words.indexOf(word)];
   return el&&button?button.offsetLeft-(el.clientWidth-button.offsetWidth)/2:0;
  };
  const select=(word:string)=>{if(word!==selected.current){selected.current=word;onSelect.current(word)}};
@@ -50,7 +51,7 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
  const choose=(word:string)=>{centerOn(word);select(word)};
  const selectCenter=()=>{
   const el=rail.current;if(!el)return;
-  select(CLUE_WORDS[centeredClueIndex(el.scrollLeft,el.clientWidth)]);
+  select(words[centeredClueIndex(el.scrollLeft,el.clientWidth,words.length)]);
  };
  const settle=()=>{
   const el=rail.current;if(!el||drag.current.pointer!==-1)return;
@@ -71,9 +72,8 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
    if(drag.current.pointer===-1)settleTimer.current=setTimeout(settle,150);
   });
  };
- // The lower keyword index always spans the full archive, independently of the spatial filter above.
- const counts=useMemo(()=>Object.fromEntries(CLUE_WORDS.map(word=>[word,clueExplorerCases(items,word).length])),[items]);
- const cases=useMemo(()=>clueExplorerCases(items,keyword),[items,keyword]);
+ const counts=useMemo(()=>Object.fromEntries(words.map(word=>[word,clueExplorerCases(items,word,scale).length])),[items,words,scale]);
+ const cases=useMemo(()=>clueExplorerCases(items,keyword,scale),[items,keyword,scale]);
  const branches=useMemo(()=>clueExplorerBranches(cases),[cases]);
  const matches=useMemo(()=>cases.filter(item=>(item.entry.id+' '+item.entry.title).toLowerCase().includes(query.trim().toLowerCase())),[cases,query]);
  useEffect(()=>{
@@ -112,8 +112,8 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
    <button type="button" className="clue-explorer-return" onClick={onReturn}>返回线索空间</button>
   </header>
   <div className="clue-ruler-toolbar"><p><GripHorizontal size={16} aria-hidden="true"/>拖动尺子，中心关键词自动展开</p>
-   <div><button type="button" aria-label="尺子向前移动" onClick={()=>choose(CLUE_WORDS[Math.max(0,centeredClueIndex(rail.current?.scrollLeft??0,rail.current?.clientWidth??railWidth)-3)])}>向前</button>
-    <button type="button" aria-label="尺子向后移动" onClick={()=>choose(CLUE_WORDS[Math.min(15,centeredClueIndex(rail.current?.scrollLeft??0,rail.current?.clientWidth??railWidth)+3)])}>向后</button></div>
+   <div><button type="button" aria-label="尺子向前移动" onClick={()=>choose(words[Math.max(0,centeredClueIndex(rail.current?.scrollLeft??0,rail.current?.clientWidth??railWidth,words.length)-3)])}>向前</button>
+    <button type="button" aria-label="尺子向后移动" onClick={()=>choose(words[Math.min(words.length-1,centeredClueIndex(rail.current?.scrollLeft??0,rail.current?.clientWidth??railWidth,words.length)+3)])}>向后</button></div>
   </div>
   <div ref={rail} className={'clue-ruler'+(dragging?' is-dragging':'')} role="group" aria-label="可拖动的关键词尺子" onScroll={trackScroll}
    onPointerDown={event=>{
@@ -137,13 +137,13 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
    onKeyDown={event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
     event.preventDefault();event.stopPropagation();
-    const at=CLUE_WORDS.indexOf(keyword as typeof CLUE_WORDS[number]);
-    const next=event.key==='Home'?0:event.key==='End'?15:Math.max(0,Math.min(15,at+(event.key==='ArrowRight'?1:-1)));
-    choose(CLUE_WORDS[next]);
+    const at=words.indexOf(keyword);
+    const next=event.key==='Home'?0:event.key==='End'?words.length-1:Math.max(0,Math.min(words.length-1,at+(event.key==='ArrowRight'?1:-1)));
+    choose(words[next]);
     rail.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus({preventScroll:true});
    }}>
    <div className="clue-ruler-track" style={{paddingInline:Math.max(24,(railWidth-CLUE_RULER_STEP)/2)}}>
-    {CLUE_WORDS.map(word=><button type="button" key={word} className="clue-ruler-word"
+    {words.map(word=><button type="button" key={word} className="clue-ruler-word"
      aria-pressed={keyword===word} aria-label={'选择线索：'+word+'（'+counts[word]+' 个案例）'}
      onClick={()=>choose(word)}>
      <span className="clue-ruler-ticks" aria-hidden="true"/>
@@ -170,7 +170,7 @@ export default function ClueExplorer({items,keyword,onKeyword,onInspect,onReturn
     </div>
    </div>
    <p className="clue-tree-note">图中展示 {branches.reduce((sum,branch)=>sum+Math.min(2,branch.cases.length),0)} 个案例 · 点击小图查看档案详情</p>
-  </>:<p className="clue-explorer-empty">全部档案中暂未标注“{keyword}”的案例，可选择其他关键词。</p>}
+  </>:<p className="clue-explorer-empty">当前尺度中暂未标注“{keyword}”的案例，可选择其他关键词。</p>}
   </div>
   {showAll&&<div ref={allCases} id="clue-all-cases" className="clue-all-cases" aria-label={keyword+'全部对应案例'}>
    <div className="clue-all-heading"><h3>{keyword} / 全部对应案例 <small>{cases.length}</small></h3>
