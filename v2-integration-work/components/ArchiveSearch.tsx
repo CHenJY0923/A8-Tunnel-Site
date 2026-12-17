@@ -57,7 +57,7 @@ type SearchLayout = {
   items: LayoutTarget[];
   byId: Map<string, LayoutTarget>;
   mode: LayoutMode;
-  travel:number;reverse:number;extentX:number;
+  period:number;scroll:number;
 };
 type PointerTracker = {
   down: boolean;
@@ -103,7 +103,7 @@ const categories = [
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 const NO_RAYCAST: THREE.Mesh['raycast'] = () => undefined;
 const CLOSE_DURATION_SECONDS = 0.42;
-const SPHERE_THRESHOLD = 10;
+
 const CAMERA_FOV = 52;
 const PANEL_LONGEST = 2.2;
 const BROWSING_IMAGE_SCALE = 1.2;
@@ -111,14 +111,12 @@ const DISPLAY_LONGEST = PANEL_LONGEST * BROWSING_IMAGE_SCALE;
 const MOBILE_LAYOUT_BREAKPOINT = 900;
 const UP = new THREE.Vector3(0, 1, 0);
 const MESH_RAYCAST:THREE.Mesh['raycast']=function(ray,hits){
-  if(this.visible&&this.userData.view?.z< -2.6&&this.userData.view.z> -30)THREE.Mesh.prototype.raycast.call(this,ray,hits);
+  if(this.visible&&this.userData.interactive)THREE.Mesh.prototype.raycast.call(this,ray,hits);
 };
 
 const imageVertexShader = `
   varying vec2 vUv;
-  varying float vDistance;
   void main() {
-    vDistance=-(modelViewMatrix*vec4(0.,0.,0.,1.)).z;
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -126,18 +124,21 @@ const imageVertexShader = `
 const imageFragmentShader = `
   uniform sampler2D uMap;
   uniform vec2 uCover;
-  varying float vDistance;
   uniform float uOpacity;
   uniform float uSaturation;
+  uniform float uNight;
+  uniform float uFade;
   varying vec2 vUv;
   void main() {
     vec4 pixel = texture2D(uMap, (vUv-.5)*uCover+.5);
     if (pixel.a < 0.01) discard;
     float luminance = dot(pixel.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 displayColor = mix(vec3(luminance),pixel.rgb,.88+.12*uSaturation);
-    float fade=smoothstep(1.6,4.,vDistance)*(1.-smoothstep(25.,33.,vDistance));
-    gl_FragColor = vec4(displayColor, pixel.a * uOpacity * mix(fade,1.,uSaturation));
+    vec3 muted = mix(vec3(0.72,0.72,0.70),vec3(0.98,0.97,0.28),smoothstep(0.06,0.88,luminance));
+
+    gl_FragColor = vec4(pixel.rgb, pixel.a * uOpacity * uFade);
     #include <colorspace_fragment>
+    // The original yellow and grey are display-space swatches.
+    gl_FragColor.rgb=mix(muted,gl_FragColor.rgb,max(uNight,uSaturation));
   }
 `;
 
@@ -166,86 +167,101 @@ function stableSize(entry:Entry){
   return .62+fraction(hash(entry.id)^345)**1.55*.81;
 }
 
-// Give each group of cases a different depth and lateral offset. A few
-// stations behind the camera remain accessible by dragging or reversing.
-function buildLayout(entries: Entry[], aspect: number): SearchLayout {
-  const ordered=[...entries].sort((a,b)=>hash(a.id)-hash(b.id));
+// Repeat a tilted volume, so even a straight path visits new rows and columns.
+// A single mesh per case is recycled only outside the visible volume.
+const FIELD_TILT=new THREE.Quaternion().setFromEuler(new THREE.Euler(.37,.68,0,'XYZ'));
+const FORWARD_CENTRE=16;
+function buildLayout(entries: Entry[], aspect: number, flat: boolean): SearchLayout {
+  const ordered=flat ? entries : [...entries].sort((a,b)=>hash(a.id)-hash(b.id));
   const count=ordered.length;
   const narrow=aspect<.85;
-  const field=count>=SPHERE_THRESHOLD;
-  const perLayer=narrow?5:8;
-  const layers=Math.ceil(count/perLayer);
-  const behind=layers>6?2:0;
-  const lastLayer=layers-1-behind;
-  const extentX=THREE.MathUtils.clamp(aspect*7.65,4.8,15);
+  const period=flat?0:narrow?39:47;
+  const height=10;
+  const width=height*aspect;
+  const columns=Math.max(1,Math.min(count,Math.ceil(Math.sqrt(count*aspect)),Math.max(2,Math.round(width/2.65))));
+  const rows=Math.ceil(count/columns);
+  const gapX=Math.min(width*.94/columns,4.1);
+  const gapY=Math.min(gapX*.85,3.2);
+  const top=window.innerWidth<=800?1.5:1.15;
+  const space=height-top-.75;
+  const scroll=Math.max(0,rows*gapY-space);
   const items:LayoutTarget[]=ordered.map((entry,order)=>{
     const seed=hash(entry.id);
-    const random=(n:number)=>fraction(seed^n)-.5;
-    let x:number,y:number,z:number;
-    let size=stableSize(entry)*(narrow ? .50 : .74);
-    if(field){
-      const layer=Math.floor(order/perLayer)-behind;
-      const slot=order%perLayer;
-      const angle=(slot+.45+random(923)*.39)*Math.PI*2/perLayer+layer*2.39;
-      const inner=(slot+layer+perLayer)%3===0;
-      const spread=(inner ? .52 : .99)+random(41)*.24;
-      x=Math.cos(angle)*extentX*spread;
-      y=Math.sin(angle)*6*spread;
-      z=-(11+layer*7.8+random(571)*5.4);
-      if(layer<0)z=-(layer*7.8+random(571)*4);
-      if(layers<=3){x*=.71;y*=.71;z-=2;}
-    }else{
-      const columns=Math.min(count,narrow?2:Math.ceil(Math.sqrt(count)));
-      const rows=Math.ceil(count/Math.max(columns,1)),row=Math.floor(order/columns);
-      x=(order%columns-(Math.min(columns,count-row*columns)-1)/2)*(narrow?2.1:3.6);
-      y=((rows-1)/2-row)*(narrow?1.9:2.65);
-      z=-(Math.max(9,rows*2.6,columns*3.8/aspect)+random(17)*1.3);
-      size=count===1?1.2:narrow ? .62 : .97;
+    if(flat){
+      const row=Math.floor(order/columns);
+      const x=(order%columns-(Math.min(columns,count-row*columns)-1)/2)*gapX;
+      const y=height/2-top-Math.max(0,space-rows*gapY)/2-(row+.5)*gapY;
+      const crop=THREE.MathUtils.clamp(cachedFifthPreview(entry)?.aspect??4/3,.72,1.95);
+      const size=Math.min(gapX*.84,gapY*.84*crop)/(DISPLAY_LONGEST*Math.sqrt(crop/(4/3)));
+      return {entry,position:[x,y,-height/(2*Math.tan(CAMERA_FOV*Math.PI/360))],order,size};
     }
-    return {entry,position:[x,y,z],order,size};
+    // Jitter a wrapped lattice. The strides spread the 226 archives evenly
+    // over all three axes, keeping a minimum spacing even across a seam.
+    const coord=(stride:number)=>period*(((order*stride+.5)%count)/count-.5+(fraction(seed^stride)-.5)*.063);
+    return {entry,position:[coord(35),coord(55),coord(1)],order,size:stableSize(entry)*(narrow ? .51:.73)};
   });
-  if(field){
-    // Put semantically related pairs in neighbouring slots while keeping the
-    // seeded placement stable. No case is duplicated when filters change.
-    for(let i=0;i<items.length-1;i+=2){
-      const a=items[i].entry;
-      let best=i+1,score=0;
-      for(let j=i+1;j<items.length;j++){
-        const b=items[j].entry,clues=commonClues(a,b);
-        if(!clues.length)continue;
-        const rank=1+Number(b.tags.includes(clues[1]))+Number(a.tunnelTypes?.some(t=>b.tunnelTypes?.includes(t))??false);
-        if(rank>score){best=j;score=rank;}
-        if(score===3)break;
+  if(period){
+    // Put related entries next to one another in space before the first frame.
+    const paired=new Set<LayoutTarget>();
+    for(const a of items){
+      if(paired.has(a))continue;
+      paired.add(a);
+      let partner:LayoutTarget|undefined,slot:LayoutTarget|undefined,nearest=Infinity,score=0;
+      for(const b of items){
+        if(paired.has(b))continue;
+        const d=a.position.reduce((sum,x,k)=>{
+          const dx=Math.abs(x-b.position[k]);
+          return sum+Math.min(dx,period-dx)**2;
+        },0);
+        if(d<nearest){slot=b;nearest=d;}
+        const clues=commonClues(a.entry,b.entry);
+        const rank=clues.length+Number(b.entry.tags.includes(clues[1]));
+        if(rank>score){score=rank;partner=b;}
       }
-      const partner=items[best].entry;
-      items[best].entry=items[i+1].entry;
-      items[i+1].entry=partner;
+      if(slot&&partner){
+        [slot.entry,partner.entry]=[partner.entry,slot.entry];
+        paired.add(slot);
+      }
     }
-    // Separate near silhouettes in the initial view without locking them to
-    // the screen. Their depth and parallax are preserved when travelling.
-    const front=items.filter(i=>i.position[2]<0&&i.position[2]>-32).map(item=>{
-      const p=item.position,d=-p[2];
+    // Reserve the header and separate silhouettes in the resting view.
+    // These offsets are baked into world coordinates, never screen-locked.
+    const inverse=FIELD_TILT.clone().invert();
+    const centre=new THREE.Vector3(0,0,-FORWARD_CENTRE).applyQuaternion(inverse);
+    const boxes=items.flatMap(item=>{
+      const world=new THREE.Vector3(...item.position);
+      const view=world.clone();
+      for(const axis of ['x','y','z'] as const)view[axis]+=period*Math.round((centre[axis]-view[axis])/period);
+      view.applyQuaternion(FIELD_TILT);
+      const d=-view.z;
+      if(d<3||d>32)return [];
+      const x=view.x/d,y=view.y/d;
+      if(Math.abs(x)>aspect*.51||Math.abs(y)>.51)return [];
       const crop=THREE.MathUtils.clamp(cachedFifthPreview(item.entry)?.aspect??4/3,.72,1.95);
       const w=DISPLAY_LONGEST*item.size*Math.sqrt(crop/(4/3))*.5/d;
-      return {p,d,w,h:w/crop};
+      return [{item,world,d,x,y,x0:x,y0:y,w,h:w/crop}];
     });
-    for(const box of front){
-      // Leave the top action area and the bottom hint clear at rest.
-      const y=box.p[1]/box.d;
-      if(Math.abs(y)<.57)box.p[1]=THREE.MathUtils.clamp(y,box.h-.425,(narrow ? .33 : .375)-box.h)*box.d;
+    for(let pass=0;pass<12;pass++){
+      for(const a of boxes){
+        a.y=THREE.MathUtils.clamp(a.y,a.h-.426,(narrow ? .34:.383)-a.h);
+        a.x=THREE.MathUtils.clamp(a.x,a.w-.466*aspect,.466*aspect-a.w);
+        for(const b of boxes){
+          if(a===b)continue;
+          const dx=a.x-b.x,dy=a.y-b.y;
+          const ox=a.w+b.w+.025-Math.abs(dx),oy=a.h+b.h+.025-Math.abs(dy);
+          if(ox<=0||oy<=0)continue;
+          const axis=ox<oy?'x':'y';
+          const shift=Math.min(ox,oy)*Math.sign((a[axis]-b[axis])||1)*.47;
+          a[axis]+=shift;
+          b[axis]-=shift;
+        }
+      }
     }
-    for(let pass=0;pass<6;pass++)for(let i=0;i<front.length;i++)for(let j=i+1;j<front.length;j++){
-      const a=front[i],b=front[j];
-      const dx=a.p[0]/a.d-b.p[0]/b.d,dy=a.p[1]/a.d-b.p[1]/b.d;
-      const ox=a.w+b.w+.032-Math.abs(dx),oy=a.h+b.h+.032-Math.abs(dy);
-      if(ox<=0||oy<=0)continue;
-      const axis=ox<oy?0:1,shift=Math.min(ox,oy)*Math.sign((axis===0?dx:dy)||1);
-      a.p[axis]+=shift*.42*a.d;
-      b.p[axis]-=shift*.58*b.d;
+    for(const {item,world,d,x,y,x0,y0} of boxes){
+      const shift=new THREE.Vector3((x-x0)*d,(y-y0)*d,0).applyQuaternion(inverse);
+      item.position=world.add(shift).toArray();
     }
   }
-  return {items,byId:new Map(items.map(item=>[item.entry.id,item])),mode:field?'field':'flat',
-    travel:field?Math.max(3,lastLayer*7.8):3,reverse:behind?14:6,extentX};
+  return {items,byId:new Map(items.map(item=>[item.entry.id,item])),mode:flat?'flat':'field',period,scroll};
 }
 function createMissingTexture() {
   const canvas = document.createElement('canvas');
@@ -320,6 +336,21 @@ function usePlaneMotion({
       desiredPosition.set(...target.position);
     }
 
+    const field=mesh.parent?.userData;
+    const period=field?.period;
+    let fade=1;
+    if(target && period){
+      const centre=field.centre as THREE.Vector3;
+      const p=desiredPosition;
+      // Move to the periodic copy nearest a point ahead of the camera.
+      p.set(...target.position);
+      p.x+=period*Math.round((centre.x-p.x)/period);
+      p.y+=period*Math.round((centre.y-p.y)/period);
+      p.z+=period*Math.round((centre.z-p.z)/period);
+      const edge=Math.max(Math.abs(p.x-centre.x),Math.abs(p.y-centre.y),Math.abs(p.z-centre.z));
+      fade=1-THREE.MathUtils.smoothstep(edge,period*.42,period*.5);
+      snapPosition=true;
+    }
     if (target || state === 'initial' || state === 'introImage') {
       if (snapPosition) mesh.position.copy(desiredPosition);
       else {
@@ -340,8 +371,11 @@ function usePlaneMotion({
     }
     mesh.userData.entryId=entry.id;
     mesh.userData.view=view;
-    mesh.userData.hovered=hovered;
-    mesh.visible=selected||(-view.z>1.6&&-view.z<33&&mesh.scale.x>.005);
+    if(period)fade*=THREE.MathUtils.smoothstep(-view.z,2.6,5.6)*(1-THREE.MathUtils.smoothstep(-view.z,25,32));
+    mesh.userData.fade=selected?1:fade;
+    mesh.visible=selected||(-view.z>.05&&fade>.01&&mesh.scale.x>.005);
+    mesh.userData.interactive=mesh.visible && !!target;
+    mesh.userData.hovered=hovered && mesh.userData.interactive;
     if(!mesh.visible)return;
     camera.getWorldQuaternion(cameraQuaternion);
     localQuaternion.copy(parentQuaternion).invert().multiply(cameraQuaternion);
@@ -408,7 +442,7 @@ function ImageArchivePlane({
     return [width,width/crop];
   }, [crop,size]);
   const material = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: texture }, uCover: {value:new THREE.Vector2(Math.min(1,crop/aspect),Math.min(1,aspect/crop))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
+    uniforms: { uMap: { value: texture }, uNight:{value:0}, uFade:{value:1}, uCover: {value:new THREE.Vector2(Math.min(1,crop/aspect),Math.min(1,aspect/crop))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
     vertexShader: imageVertexShader,
     fragmentShader: imageFragmentShader,
     transparent: true,
@@ -423,6 +457,7 @@ function ImageArchivePlane({
   // Upload offscreen textures now, not on their first visible frame.
   useEffect(() => { gl.initTexture(texture); }, [gl, texture]);
   useEffect(()=>{invalidate();},[hovered,invalidate]);
+  useEffect(()=>{if(!interactive)setHovered(false);},[interactive]);
   useEffect(() => () => texture.dispose(), [texture]);
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => { document.body.style.cursor = ''; }, []);
@@ -430,6 +465,9 @@ function ImageArchivePlane({
   usePlaneMotion({ meshRef, entry, target, dimensions, state, introId, stateStartedAt, selected, hovered });
   useFrame(({invalidate}, delta) => {
     delta=Math.min(delta,.05);
+    const mesh=meshRef.current;
+    material.uniforms.uNight.value=mesh?.parent?.userData.night?1:0;
+    material.uniforms.uFade.value=mesh?.userData.fade??1;
     const detailActive = state === 'focusing' || state === 'revealing' || state === 'detail';
     if (state === 'closing') {
       closeStart.current ??= {
@@ -454,6 +492,7 @@ function ImageArchivePlane({
       : 0;
     const keepSelectedOnTop = selected
       && (detailActive || (state === 'closing' && closingProgress < 1));
+    material.uniforms.uFade.value=THREE.MathUtils.lerp(material.uniforms.uFade.value,1,material.uniforms.uSaturation.value);
     material.depthTest = !keepSelectedOnTop;
   });
 
@@ -470,9 +509,10 @@ function ImageArchivePlane({
         event.stopPropagation();
         if (!interactive) return;
         setHovered(true);
-        document.body.style.cursor = 'pointer';
+        if(event.nativeEvent?.target instanceof HTMLElement)event.nativeEvent.target.style.cursor='pointer';
       }}
-      onPointerOut={() => {
+      onPointerOut={(event) => {
+        if(event.nativeEvent?.target instanceof HTMLElement)event.nativeEvent.target.style.cursor='';
         setHovered(false);
         document.body.style.cursor = '';
       }}
@@ -563,9 +603,10 @@ function TextArchivePlane({
         event.stopPropagation();
         if (!interactive) return;
         setHovered(true);
-        document.body.style.cursor = 'pointer';
+        if(event.nativeEvent?.target instanceof HTMLElement)event.nativeEvent.target.style.cursor='pointer';
       }}
-      onPointerOut={() => {
+      onPointerOut={(event) => {
+        if(event.nativeEvent?.target instanceof HTMLElement)event.nativeEvent.target.style.cursor='';
         setHovered(false);
         document.body.style.cursor = '';
       }}
@@ -607,7 +648,7 @@ const ArchivePlane = memo(function ArchivePlane(props: {
 });
 
 function SphereGroup({
-  note,night,archive,
+  note,preview,night,archive,
   layout,
   state,
   introId,
@@ -618,6 +659,7 @@ function SphereGroup({
   canActivate,
   onOpen,
 }: {
+  preview:MutableRefObject<HTMLImageElement|null>;
   note:MutableRefObject<HTMLSpanElement|null>;
   night:boolean;
   archive: Archive;
@@ -634,10 +676,13 @@ function SphereGroup({
   const groupRef = useRef<THREE.Group>(null);
   useEffect(()=>{
     const c=controlRef.current;
+    c.offset.set(0,0,0);
+    c.yaw=c.pitch=0;
     c.targetOffset.set(0,0,0);
     c.targetYaw=c.targetPitch=c.velocityYaw=c.velocityPitch=0;
-    c.yaw=THREE.MathUtils.euclideanModulo(c.yaw+Math.PI,Math.PI*2)-Math.PI;
   },[layout,controlRef]);
+  const centre=useMemo(()=>new THREE.Vector3(),[]);
+  const inverse=useMemo(()=>new THREE.Quaternion(),[]);
   const [loadedCount, setLoadedCount] = useState(30);
   const resolvedIds = useRef(new Set<string>());
   const [uploaded, setUploaded] = useState(false);
@@ -645,11 +690,13 @@ function SphereGroup({
   // updating, but skip GPU draws of incomplete batches.
   const invalidate=useThree(root=>root.invalidate);
   const settlingUntil=useRef(0);
+  const refreshHover=useRef(false);
   useEffect(()=>{
     settlingUntil.current=performance.now()+1100;
+    refreshHover.current=true;
     invalidate();
-  },[state,uploaded,layout,invalidate]);
-  useFrame(({ gl, scene, camera }) => {
+  },[state,uploaded,layout,night,invalidate]);
+  useFrame(({ gl, scene, camera, events }) => {
     const control=controlRef.current;
     const moving=Math.abs(control.yaw-control.targetYaw)+Math.abs(control.pitch-control.targetPitch)
       +control.offset.distanceTo(control.targetOffset)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
@@ -657,6 +704,10 @@ function SphereGroup({
       document.documentElement.dataset.pageTransition==='active' ||
       (state==='closing'&&selectedId!==null)||['focusing','revealing','expanding','reforming'].includes(state))invalidate();
     if (uploaded) gl.render(scene, camera);
+    if(uploaded && browseReady && (moving>.0001 || refreshHover.current) && gl.domElement.matches(":hover")){
+      events.update?.();
+      refreshHover.current=false;
+    }
   }, 1);
   const assetReady = useCallback((id: string) => {
     resolvedIds.current.add(id);
@@ -682,7 +733,7 @@ function SphereGroup({
     delta=Math.min(delta,.05);
     if (browseReady && !control.dragging) {
       control.targetYaw += control.velocityYaw * delta;
-      control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + control.velocityPitch * delta, -0.82, 0.82);
+      control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + control.velocityPitch * delta, -Math.PI/2, Math.PI/2);
       const decay = Math.exp(-5.2 * delta);
       control.velocityYaw *= decay;
       control.velocityPitch *= decay;
@@ -690,12 +741,24 @@ function SphereGroup({
     control.yaw = THREE.MathUtils.damp(control.yaw, control.targetYaw, 9, delta);
     control.pitch = THREE.MathUtils.damp(control.pitch, control.targetPitch, 9, delta);
     control.offset.lerp(control.targetOffset,1-Math.exp(-7*delta));
-    group.rotation.set(control.pitch, control.yaw, 0, 'YXZ');
+    group.rotation.set(control.pitch, control.yaw, 0, 'XYZ');
+    if(layout.period){
+      group.quaternion.multiply(FIELD_TILT);
+      for(const axis of ['x','y','z'] as const){
+        const shift=layout.period*Math.round(control.offset[axis]/layout.period);
+        control.offset[axis]-=shift;
+        control.targetOffset[axis]-=shift;
+      }
+      centre.set(0,0,-FORWARD_CENTRE).applyQuaternion(inverse.copy(group.quaternion).invert()).sub(control.offset);
+    }
+    group.userData.centre=centre;
+    group.userData.period=layout.period;
+    group.userData.night=night;
     group.position.copy(control.offset).applyQuaternion(group.quaternion);
   },-1);
 
   return <>
-    <CaseLinks note={note} items={layout.items} group={groupRef} night={night} enabled={browseReady}/>
+    <CaseLinks preview={preview} note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady}/>
     <group ref={groupRef}>
       {loadOrder.slice(0, loadedCount).map((entry) => (
         <Suspense key={entry.id} fallback={null}>
@@ -1062,6 +1125,7 @@ export default function ArchiveSearch({
     tunnelTypes: new Set(optionSets.tunnelTypes.map((item) => item.id)),
     tags: new Set(optionSets.tags.map((item) => item.id)),
   }), [optionSets]);
+  const preview=useRef<HTMLImageElement>(null);
   const note=useRef<HTMLSpanElement>(null);
   const [night,setNight] = useState(() => {
     try { return localStorage.getItem('tunnel-search-theme') === 'night'; } catch { return false; }
@@ -1105,11 +1169,8 @@ export default function ArchiveSearch({
     setState(next);
   }, []);
   const browseReady = state === 'sphereBrowsing' || state === 'settled';
-  // After a detail closes, keep the WebGL planes on the already-rendered
-  // closing endpoint. The HTML controls can be browsable again without making
-  // every image material switch branches in the same frame.
-  const sceneState: InteractionState = state === 'settled' ? 'closing' : state;
-  const controlsLocked = !browseReady;
+  const sceneState: InteractionState = state === 'settled' ? 'sphereBrowsing' : state;
+  const controlsLocked = !browseReady && state!=='reforming';
   const filtersMounted = state !== 'initial' && state !== 'introImage' && state !== 'expanding';
   const activeFilterCount = filters.types.length + filters.functions.length + filters.tunnelTypes.length + filters.tags.length;
   const searchTerm = debouncedQuery.toLocaleLowerCase();
@@ -1162,7 +1223,8 @@ export default function ArchiveSearch({
     return haystack.includes(searchTerm);
   }), [archive.entries, filters, searchTerm]);
   const matchingSignature = useMemo(() => matchingEntries.map((entry) => entry.id).sort().join('|'), [matchingEntries]);
-  const layout = useMemo(() => buildLayout(matchingEntries, viewportAspect), [matchingEntries, viewportAspect]);
+  const flat=activeFilterCount>0 || !!searchTerm;
+  const layout = useMemo(() => buildLayout(matchingEntries, viewportAspect,flat), [matchingEntries, viewportAspect,flat]);
   const introId = useMemo(() => matchingEntries.find((entry) => entry.image)?.id ?? matchingEntries[0]?.id ?? null, [matchingEntries]);
   const previousSignatureRef = useRef(matchingSignature);
 
@@ -1183,11 +1245,11 @@ export default function ArchiveSearch({
   useEffect(() => {
     if (previousSignatureRef.current === matchingSignature) return;
     previousSignatureRef.current = matchingSignature;
-    if (!browseReady) return;
+    if (controlsLocked) return;
     const reformTimer = setTimeout(() => transitionTo('reforming'), 0);
     const browseTimer = setTimeout(() => transitionTo('sphereBrowsing'), reducedMotion ? 120 : 540);
-    timersRef.current.push(reformTimer, browseTimer);
-  }, [browseReady, matchingSignature, reducedMotion, transitionTo]);
+    return ()=>{clearTimeout(reformTimer);clearTimeout(browseTimer);};
+  }, [controlsLocked, matchingSignature, reducedMotion, transitionTo]);
 
   useEffect(() => () => {
     timersRef.current.forEach(clearTimeout);
@@ -1271,10 +1333,14 @@ export default function ArchiveSearch({
       pointerRef.current.distance = Math.hypot(event.clientX - pointerRef.current.startX, event.clientY - pointerRef.current.startY);
       if (pointerRef.current.distance >= 7) {
         const control = controlRef.current;
-        control.targetYaw += dx * 0.005;
-        control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + dy * 0.004, -0.82, 0.82);
-        control.velocityYaw = dx * 0.045;
-        control.velocityPitch = dy * 0.032;
+        if(flat){
+          control.targetOffset.y=THREE.MathUtils.clamp(control.targetOffset.y-dy*10/window.innerHeight,0,layout.scroll);
+        }else{
+          control.targetYaw += dx * 0.005;
+          control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + dy * 0.004, -Math.PI/2, Math.PI/2);
+          control.velocityYaw = dx * 0.045;
+          control.velocityPitch = dy * 0.032;
+        }
       }
       pointerRef.current.x = event.clientX;
       pointerRef.current.y = event.clientY;
@@ -1293,19 +1359,20 @@ export default function ArchiveSearch({
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [controlsLocked]);
+  }, [controlsLocked,flat,layout.scroll]);
 
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
     if (controlsLocked || event.ctrlKey) return;
     const control = controlRef.current;
     wake.current();
     const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?window.innerHeight:1);
-    const step=THREE.MathUtils.clamp(delta,-450,450)*(layout.mode==='flat' ? .009 : .023);
-    const direction=new THREE.Vector3(0,0,step).applyEuler(new THREE.Euler(-control.pitch,-control.yaw,0,'ZXY'));
-    const next=control.targetOffset.add(direction);
-    next.x=THREE.MathUtils.clamp(next.x,-layout.extentX*.8,layout.extentX*.8);
-    next.y=THREE.MathUtils.clamp(next.y,-4,4);
-    next.z=THREE.MathUtils.clamp(next.z,-layout.reverse,layout.travel);
+    if(flat){
+      control.targetOffset.y=THREE.MathUtils.clamp(control.targetOffset.y+delta*10/window.innerHeight,0,layout.scroll);
+      return;
+    }
+    const step=THREE.MathUtils.clamp(delta,-450,450)*.023;
+    const orientation=new THREE.Quaternion().setFromEuler(new THREE.Euler(control.pitch,control.yaw,0,'XYZ')).multiply(FIELD_TILT);
+    control.targetOffset.add(new THREE.Vector3(0,0,step).applyQuaternion(orientation.invert()));
   };
 
   return (
@@ -1331,7 +1398,7 @@ export default function ArchiveSearch({
             }}
           />
           <SphereGroup
-            note={note} night={night} archive={archive}
+            preview={preview} note={note} night={night} archive={archive}
             layout={layout}
             state={sceneState}
             introId={introId}
@@ -1394,9 +1461,10 @@ export default function ArchiveSearch({
       {matchingEntries.length === 0 && (browseReady || state === 'reforming') && (
         <div className="search-no-results"><strong>没有符合条件的案例</strong><button type="button" onClick={clearAll}>清空搜索与筛选</button></div>
       )}
+      <img ref={preview} className="search-related-preview" hidden alt=""/>
       <span ref={note} className="search-common-clues"/>
       <div className="search-hud">
-        <span>拖动旋转 / 滚轮前进或后退 / 点击案例</span>
+        <span>{flat?(layout.scroll?'上下滚动 / 点击案例':'点击案例'):'拖动旋转 / 滚轮前进或后退 / 点击案例'}</span>
       </div>
       {selected && (state === 'revealing' || state === 'detail' || state === 'closing') && (
         <SearchDetailPanel entry={selected.entry} state={state} onClose={closeEntry} />

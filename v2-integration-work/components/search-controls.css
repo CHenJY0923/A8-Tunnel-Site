@@ -103,3 +103,23 @@
   padding:5px 8px;font-size:var(--label-size);
 }
 @media(max-width:650px){.search-app .search-common-clues:not(:empty){bottom:54px}}
+
+.search-related-preview {
+  position:absolute;
+  z-index:10;
+  object-fit:cover;
+  pointer-events:none;
+}
+.search-app[data-theme] .search-filters{
+  background:var(--page-bg);
+  -webkit-backdrop-filter:none;
+  transform:none;
+  transition:opacity .14s,visibility .14s;
+}
+.search-app[data-theme] .search-filter-chips {gap:4px 6px}
+.search-app[data-theme] .search-filter-chips button:not(.is-active):not(:hover):not(:focus-visible){
+  border-color:transparent;
+  background:transparent;
+}
+.search-app[data-theme] .search-filter-chips button{padding:6px 8px}
+.search-app[data-theme] .search-filter-group + .search-filter-group{margin-top:14px;padding-top:14px}
