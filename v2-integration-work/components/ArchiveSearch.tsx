@@ -45,7 +45,7 @@ type InteractionState =
   | 'detail'
   | 'closing'
   | 'settled';
-type LayoutMode = 'field' | 'flat';
+type LayoutMode = 'field' | 'sphere' | 'flat';
 type LayoutTarget = {
   entry: Entry;
   position: [number, number, number];
@@ -57,7 +57,7 @@ type SearchLayout = {
   items: LayoutTarget[];
   byId: Map<string, LayoutTarget>;
   mode: LayoutMode;
-  period:number;scroll:number;
+  period: number;
 };
 type PointerTracker = {
   down: boolean;
@@ -77,6 +77,8 @@ type SphereControlState = {
   velocityPitch: number;
   offset: THREE.Vector3;
   targetOffset: THREE.Vector3;
+  radiusScale: number;
+  targetRadiusScale: number;
   dragging: boolean;
 };
 type SelectedEntry = {
@@ -103,6 +105,12 @@ const categories = [
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 const NO_RAYCAST: THREE.Mesh['raycast'] = () => undefined;
 const REFLOW_MS = 720;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const CLASSIC_SPHERE_THRESHOLD = 10;
+const CLASSIC_PITCH_LIMIT = .82;
+const CLASSIC_FLAT_DISTANCE = 8.6;
+const ZOOM_MIN_SCALE = .72;
+const ZOOM_MAX_SCALE = 1.45;
 const CLOSE_DURATION_SECONDS = 0.42;
 
 const CAMERA_FOV = 52;
@@ -172,97 +180,128 @@ function stableSize(entry:Entry){
 // A single mesh per case is recycled only outside the visible volume.
 const FIELD_TILT=new THREE.Quaternion().setFromEuler(new THREE.Euler(.37,.68,0,'XYZ'));
 const FORWARD_CENTRE=16;
-function buildLayout(entries: Entry[], aspect: number, flat: boolean): SearchLayout {
-  const ordered=flat ? entries : [...entries].sort((a,b)=>hash(a.id)-hash(b.id));
-  const count=ordered.length;
-  const narrow=aspect<.85;
-  const period=flat?0:narrow?39:47;
-  const height=10;
-  const width=height*aspect;
-  const columns=Math.max(1,Math.min(count,Math.ceil(Math.sqrt(count*aspect)),Math.max(2,Math.round(width/2.65))));
-  const rows=Math.ceil(count/columns);
-  const gapX=Math.min(width*.94/columns,4.1);
-  const gapY=Math.min(gapX*.85,3.2);
-  const top=window.innerWidth<=800?1.5:1.15;
-  const space=height-top-.75;
-  const scroll=Math.max(0,rows*gapY-space);
-  const items:LayoutTarget[]=ordered.map((entry,order)=>{
-    const seed=hash(entry.id);
-    if(flat){
-      const row=Math.floor(order/columns);
-      const x=(order%columns-(Math.min(columns,count-row*columns)-1)/2)*gapX;
-      const y=height/2-top-Math.max(0,space-rows*gapY)/2-(row+.5)*gapY;
-      const crop=THREE.MathUtils.clamp(cachedFifthPreview(entry)?.aspect??4/3,.72,1.95);
-      const size=Math.min(gapX*.84,gapY*.84*crop)/(DISPLAY_LONGEST*Math.sqrt(crop/(4/3)));
-      return {entry,position:[x,y,-height/(2*Math.tan(CAMERA_FOV*Math.PI/360))],order,size};
+// The pre-video arrangement uses a shallow display for a few cases
+// and a shell of evenly spaced 4:3 photographs for larger result sets.
+function buildClassicLayout(entries: Entry[], aspect: number): SearchLayout {
+  const ordered = [...entries].sort((a, b) => hash(a.id) - hash(b.id));
+  const count = ordered.length;
+  const mode = count < CLASSIC_SPHERE_THRESHOLD ? 'flat' : 'sphere';
+  let items: LayoutTarget[];
+
+  if (mode === 'flat') {
+    const columns = count <= 1 ? 1 : count <= 4 ? 2 : 3;
+    const rows = Math.ceil(count / columns);
+    items = ordered.map((entry, order) => {
+      const row = Math.floor(order / columns);
+      const itemsInRow = Math.min(columns, count - row * columns);
+      const x = (order % columns - (itemsInRow - 1) / 2) * DISPLAY_LONGEST * 1.42;
+      const y = ((rows - 1) / 2 - row) * DISPLAY_LONGEST * 1.08;
+      return { entry, order, position: [x, y, (order % 2) * -.2], size: 1 };
+    });
+  } else {
+    const directions = ordered.map((_, index) => {
+      const y = 1 - 2 * (index + .5) / count;
+      const ringRadius = Math.sqrt(1 - y * y);
+      const angle = index * GOLDEN_ANGLE;
+      return new THREE.Vector3(Math.cos(angle) * ringRadius, y, Math.sin(angle) * ringRadius);
+    });
+    const diagonal = Math.SQRT2 * DISPLAY_LONGEST;
+    const aspectFactor = aspect < .9 ? 1 + (.9 - aspect) * .28 : 1;
+    let radius = Math.max(10.6, diagonal * 1.34 * Math.sqrt(count / (4 * Math.PI)) * 1.13 * aspectFactor * 58 / CAMERA_FOV);
+
+    // Leave the same clearance between cards as in the original shell.
+    let minimumChordSquared = Infinity;
+    for (let left = 0; left < count - 1; left++) {
+      for (let right = left + 1; right < count; right++) {
+        minimumChordSquared = Math.min(minimumChordSquared, directions[left].distanceToSquared(directions[right]));
+      }
     }
+    const requiredScale = (diagonal + .56) / (Math.sqrt(minimumChordSquared) * radius);
+    if (requiredScale > 1.001) radius *= requiredScale * 1.025;
+
+    items = ordered.map((entry, order) => ({
+      entry,
+      order,
+      position: directions[order].multiplyScalar(radius).toArray(),
+      size: 1,
+    }));
+  }
+
+  return { items, byId: new Map(items.map(item => [item.entry.id, item])), mode, period: 0 };
+}
+
+function buildFieldLayout(entries: Entry[], aspect: number): SearchLayout {
+  const ordered = [...entries].sort((a,b) => hash(a.id) - hash(b.id));
+  const count = ordered.length;
+  const narrow = aspect < .85;
+  const period = narrow ? 39 : 47;
+  const items: LayoutTarget[] = ordered.map((entry, order) => {
+    const seed = hash(entry.id);
     // Jitter a wrapped lattice. The strides spread the 226 archives evenly
     // over all three axes, keeping a minimum spacing even across a seam.
     const coord=(stride:number)=>period*(((order*stride+.5)%count)/count-.5+(fraction(seed^stride)-.5)*.063);
     return {entry,position:[coord(35),coord(55),coord(1)],order,size:stableSize(entry)*(narrow ? .51:.73)};
   });
-  if(period){
-    // Put related entries next to one another in space before the first frame.
-    const paired=new Set<LayoutTarget>();
-    for(const a of items){
-      if(paired.has(a))continue;
-      paired.add(a);
-      let partner:LayoutTarget|undefined,slot:LayoutTarget|undefined,nearest=Infinity,score=0;
-      for(const b of items){
-        if(paired.has(b))continue;
-        const d=a.position.reduce((sum,x,k)=>{
-          const dx=Math.abs(x-b.position[k]);
-          return sum+Math.min(dx,period-dx)**2;
-        },0);
-        if(d<nearest){slot=b;nearest=d;}
-        const clues=commonClues(a.entry,b.entry);
-        const rank=clues.length+Number(b.entry.tags.includes(clues[1]));
-        if(rank>score){score=rank;partner=b;}
-      }
-      if(slot&&partner){
-        [slot.entry,partner.entry]=[partner.entry,slot.entry];
-        paired.add(slot);
-      }
+  // Put related entries next to one another in space before the first frame.
+  const paired=new Set<LayoutTarget>();
+  for(const a of items){
+    if(paired.has(a))continue;
+    paired.add(a);
+    let partner:LayoutTarget|undefined,slot:LayoutTarget|undefined,nearest=Infinity,score=0;
+    for(const b of items){
+      if(paired.has(b))continue;
+      const d=a.position.reduce((sum,x,k)=>{
+        const dx=Math.abs(x-b.position[k]);
+        return sum+Math.min(dx,period-dx)**2;
+      },0);
+      if(d<nearest){slot=b;nearest=d;}
+      const clues=commonClues(a.entry,b.entry);
+      const rank=clues.length+Number(b.entry.tags.includes(clues[1]));
+      if(rank>score){score=rank;partner=b;}
     }
-    // Reserve the header and separate silhouettes in the resting view.
-    // These offsets are baked into world coordinates, never screen-locked.
-    const inverse=FIELD_TILT.clone().invert();
-    const centre=new THREE.Vector3(0,0,-FORWARD_CENTRE).applyQuaternion(inverse);
-    const boxes=items.flatMap(item=>{
-      const world=new THREE.Vector3(...item.position);
-      const view=world.clone();
-      for(const axis of ['x','y','z'] as const)view[axis]+=period*Math.round((centre[axis]-view[axis])/period);
-      view.applyQuaternion(FIELD_TILT);
-      const d=-view.z;
-      if(d<3||d>32)return [];
-      const x=view.x/d,y=view.y/d;
-      if(Math.abs(x)>aspect*.51||Math.abs(y)>.51)return [];
-      const crop=THREE.MathUtils.clamp(cachedFifthPreview(item.entry)?.aspect??4/3,.72,1.95);
-      const w=DISPLAY_LONGEST*item.size*Math.sqrt(crop/(4/3))*.5/d;
-      return [{item,world,d,x,y,x0:x,y0:y,w,h:w/crop}];
-    });
-    for(let pass=0;pass<12;pass++){
-      for(const a of boxes){
-        a.y=THREE.MathUtils.clamp(a.y,a.h-.426,(narrow ? .34:.383)-a.h);
-        a.x=THREE.MathUtils.clamp(a.x,a.w-.466*aspect,.466*aspect-a.w);
-        for(const b of boxes){
-          if(a===b)continue;
-          const dx=a.x-b.x,dy=a.y-b.y;
-          const ox=a.w+b.w+.025-Math.abs(dx),oy=a.h+b.h+.025-Math.abs(dy);
-          if(ox<=0||oy<=0)continue;
-          const axis=ox<oy?'x':'y';
-          const shift=Math.min(ox,oy)*Math.sign((a[axis]-b[axis])||1)*.47;
-          a[axis]+=shift;
-          b[axis]-=shift;
-        }
-      }
-    }
-    for(const {item,world,d,x,y,x0,y0} of boxes){
-      const shift=new THREE.Vector3((x-x0)*d,(y-y0)*d,0).applyQuaternion(inverse);
-      item.position=world.add(shift).toArray();
+    if(slot&&partner){
+      [slot.entry,partner.entry]=[partner.entry,slot.entry];
+      paired.add(slot);
     }
   }
-  return {items,byId:new Map(items.map(item=>[item.entry.id,item])),mode:flat?'flat':'field',period,scroll};
+  // Reserve the header and separate silhouettes in the resting view.
+  // These offsets are baked into world coordinates, never screen-locked.
+  const inverse=FIELD_TILT.clone().invert();
+  const centre=new THREE.Vector3(0,0,-FORWARD_CENTRE).applyQuaternion(inverse);
+  const boxes=items.flatMap(item=>{
+    const world=new THREE.Vector3(...item.position);
+    const view=world.clone();
+    for(const axis of ['x','y','z'] as const)view[axis]+=period*Math.round((centre[axis]-view[axis])/period);
+    view.applyQuaternion(FIELD_TILT);
+    const d=-view.z;
+    if(d<3||d>32)return [];
+    const x=view.x/d,y=view.y/d;
+    if(Math.abs(x)>aspect*.51||Math.abs(y)>.51)return [];
+    const crop=THREE.MathUtils.clamp(cachedFifthPreview(item.entry)?.aspect??4/3,.72,1.95);
+    const w=DISPLAY_LONGEST*item.size*Math.sqrt(crop/(4/3))*.5/d;
+    return [{item,world,d,x,y,x0:x,y0:y,w,h:w/crop}];
+  });
+  for(let pass=0;pass<12;pass++){
+    for(const a of boxes){
+      a.y=THREE.MathUtils.clamp(a.y,a.h-.426,(narrow ? .34:.383)-a.h);
+      a.x=THREE.MathUtils.clamp(a.x,a.w-.466*aspect,.466*aspect-a.w);
+      for(const b of boxes){
+        if(a===b)continue;
+        const dx=a.x-b.x,dy=a.y-b.y;
+        const ox=a.w+b.w+.025-Math.abs(dx),oy=a.h+b.h+.025-Math.abs(dy);
+        if(ox<=0||oy<=0)continue;
+        const axis=ox<oy?'x':'y';
+        const shift=Math.min(ox,oy)*Math.sign((a[axis]-b[axis])||1)*.47;
+        a[axis]+=shift;
+        b[axis]-=shift;
+      }
+    }
+  }
+  for(const {item,world,d,x,y,x0,y0} of boxes){
+    const shift=new THREE.Vector3((x-x0)*d,(y-y0)*d,0).applyQuaternion(inverse);
+    item.position=world.add(shift).toArray();
+  }
+  return {items,byId:new Map(items.map(item=>[item.entry.id,item])),mode:'field',period};
 }
 function createMissingTexture() {
   const canvas = document.createElement('canvas');
@@ -346,6 +385,7 @@ function usePlaneMotion({
 
     const field=mesh.parent?.userData;
     const period=field?.period;
+    if (field?.layout?.mode === 'sphere') desiredPosition.multiplyScalar(field.radiusScale);
     let fade=1;
     if(target && period){
       const centre=field.centre as THREE.Vector3;
@@ -460,6 +500,7 @@ function usePlaneMotion({
 function ImageArchivePlane({
   entry,
   target,
+  classic,
   state,
   introId,
   stateStartedAt,
@@ -470,6 +511,7 @@ function ImageArchivePlane({
 }: {
   entry: Entry;
   target: LayoutTarget | null;
+  classic: boolean;
   state: InteractionState;
   introId: string | null;
   stateStartedAt: MutableRefObject<number>;
@@ -502,13 +544,13 @@ function ImageArchivePlane({
     }).catch(() => {});
     return () => { live = false; };
   }, [selected,entry,texture,invalidate]);
-  const crop=THREE.MathUtils.clamp(aspect,.72,1.95);
+  const crop = classic ? 4 / 3 : THREE.MathUtils.clamp(aspect, .72, 1.95);
   const dimensions = useMemo<[number,number]>(() => {
     const width=DISPLAY_LONGEST*size*Math.sqrt(crop/(4/3));
     return [width,width/crop];
   }, [crop,size]);
   const material = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: texture }, uNight:{value:0}, uFade:{value:1}, uCover: {value:new THREE.Vector2(Math.min(1,crop/aspect),Math.min(1,aspect/crop))}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
+    uniforms: { uMap: { value: texture }, uNight:{value:0}, uFade:{value:1}, uCover: {value:new THREE.Vector2(1, 1)}, uOpacity: { value: 1 }, uSaturation: { value: 0 } },
     vertexShader: imageVertexShader,
     fragmentShader: imageFragmentShader,
     transparent: true,
@@ -516,7 +558,7 @@ function ImageArchivePlane({
     depthTest: true,
     side: THREE.DoubleSide,
     toneMapped: false,
-  }), [texture,aspect,crop]);
+  }), [texture]);
   const interactive = !!target && browseReady;
   const closeStart = useRef<{ opacity: number; saturation: number } | null>(null);
 
@@ -532,6 +574,10 @@ function ImageArchivePlane({
   useFrame(({invalidate}, delta) => {
     delta=Math.min(delta,.05);
     const mesh=meshRef.current;
+    if (mesh && mesh.scale.x > 0 && mesh.scale.y > 0) {
+      const displayedAspect = mesh.scale.x / mesh.scale.y;
+      material.uniforms.uCover.value.set(Math.min(1, displayedAspect / aspect), Math.min(1, aspect / displayedAspect));
+    }
     material.uniforms.uNight.value=mesh?.parent?.userData.night?1:0;
     material.uniforms.uFade.value=mesh?.userData.fade??1;
     const detailActive = state === 'focusing' || state === 'revealing' || state === 'detail';
@@ -702,6 +748,7 @@ function TextArchivePlane({
 }
 
 const ArchivePlane = memo(function ArchivePlane(props: {
+  classic: boolean;
   entry: Entry;
   target: LayoutTarget | null;
   state: InteractionState;
@@ -743,19 +790,20 @@ function SphereGroup({
   onOpen: (entry: Entry, mesh: THREE.Mesh) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const previousMode = useRef(layout.mode);
+  const inField = layout.mode === 'field';
+  const wasInField = useRef(inField);
   const fieldView = useMemo(() => ({ yaw: 0, pitch: 0, offset: new THREE.Vector3() }), []);
   useEffect(() => {
     const control = controlRef.current;
-    if (layout.mode === 'flat') {
-      if (previousMode.current === 'field') {
-        fieldView.yaw = control.yaw;
-        fieldView.pitch = control.pitch;
-        fieldView.offset.copy(control.offset);
-      }
+    if (inField === wasInField.current) return;
+    if (!inField) {
+      fieldView.yaw = control.yaw;
+      fieldView.pitch = control.pitch;
+      fieldView.offset.copy(control.offset);
       control.offset.set(0, 0, 0);
       control.yaw = control.pitch = 0;
-    } else if (previousMode.current === 'flat') {
+      control.radiusScale = control.targetRadiusScale = 1;
+    } else {
       control.offset.copy(fieldView.offset);
       control.yaw = fieldView.yaw;
       control.pitch = fieldView.pitch;
@@ -764,8 +812,8 @@ function SphereGroup({
     control.targetYaw = control.yaw;
     control.targetPitch = control.pitch;
     control.velocityYaw = control.velocityPitch = 0;
-    previousMode.current = layout.mode;
-  }, [layout, controlRef, fieldView]);
+    wasInField.current = inField;
+  }, [inField, controlRef, fieldView]);
   const centre=useMemo(()=>new THREE.Vector3(),[]);
   const inverse=useMemo(()=>new THREE.Quaternion(),[]);
   const [loadedCount, setLoadedCount] = useState(30);
@@ -784,7 +832,8 @@ function SphereGroup({
   useFrame(({ gl, scene, camera, events }) => {
     const control=controlRef.current;
     const moving=Math.abs(control.yaw-control.targetYaw)+Math.abs(control.pitch-control.targetPitch)
-      +control.offset.distanceTo(control.targetOffset)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
+      +control.offset.distanceTo(control.targetOffset)
+      +Math.abs(control.radiusScale-control.targetRadiusScale)+Math.abs(control.velocityYaw)+Math.abs(control.velocityPitch);
     if(moving>.0001 || performance.now()<settlingUntil.current ||
       document.documentElement.dataset.pageTransition==='active' ||
       (state==='closing'&&selectedId!==null)||['focusing','revealing','expanding','reforming'].includes(state))invalidate();
@@ -816,9 +865,10 @@ function SphereGroup({
     if (!group) return;
     const control = controlRef.current;
     delta=Math.min(delta,.05);
+    const pitchLimit = inField ? Math.PI / 2 : CLASSIC_PITCH_LIMIT;
     if (browseReady && !control.dragging) {
       control.targetYaw += control.velocityYaw * delta;
-      control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + control.velocityPitch * delta, -Math.PI/2, Math.PI/2);
+      control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + control.velocityPitch * delta, -pitchLimit, pitchLimit);
       const decay = Math.exp(-5.2 * delta);
       control.velocityYaw *= decay;
       control.velocityPitch *= decay;
@@ -826,7 +876,8 @@ function SphereGroup({
     control.yaw = THREE.MathUtils.damp(control.yaw, control.targetYaw, 9, delta);
     control.pitch = THREE.MathUtils.damp(control.pitch, control.targetPitch, 9, delta);
     control.offset.lerp(control.targetOffset,1-Math.exp(-7*delta));
-    group.rotation.set(control.pitch, control.yaw, 0, 'XYZ');
+    control.radiusScale = THREE.MathUtils.damp(control.radiusScale, control.targetRadiusScale, 6.5, delta);
+    group.rotation.set(control.pitch, control.yaw, 0, inField ? 'XYZ' : 'YXZ');
     if(layout.period){
       group.quaternion.multiply(FIELD_TILT);
       for(const axis of ['x','y','z'] as const){
@@ -840,8 +891,15 @@ function SphereGroup({
     group.userData.layout = layout;
     group.userData.reducedMotion = reducedMotion;
     group.userData.period=layout.period;
+    group.userData.radiusScale = control.radiusScale;
     group.userData.night=night;
-    group.position.copy(control.offset).applyQuaternion(group.quaternion);
+    if (inField) {
+      group.position.copy(control.offset).applyQuaternion(group.quaternion);
+    } else {
+      const intro = state === 'initial' || state === 'introImage';
+      const z = intro || layout.mode === 'flat' ? -CLASSIC_FLAT_DISTANCE * control.radiusScale : 0;
+      group.position.set(0, 0, z);
+    }
   },-1);
 
   return <>
@@ -853,6 +911,7 @@ function SphereGroup({
           <ArchivePlane
             entry={entry}
             target={layout.byId.get(entry.id) ?? null}
+            classic={layout.mode !== 'field'}
             state={state}
             introId={introId}
             stateStartedAt={stateStartedAt}
@@ -1246,6 +1305,8 @@ export default function ArchiveSearch({
     velocityPitch: 0,
     offset: new THREE.Vector3(),
     targetOffset: new THREE.Vector3(),
+    radiusScale: 1,
+    targetRadiusScale: 1,
     dragging: false,
   });
   const savedViewRef = useRef<CameraSnapshot | null>(null);
@@ -1310,10 +1371,12 @@ export default function ArchiveSearch({
     return haystack.includes(searchTerm);
   }), [archive.entries, filters, searchTerm]);
   const matchingSignature = useMemo(() => matchingEntries.map((entry) => entry.id).sort().join('|'), [matchingEntries]);
-  const flat = filterMode || !!searchTerm;
-  const layout = useMemo(() => buildLayout(matchingEntries, viewportAspect,flat), [matchingEntries, viewportAspect,flat]);
+  const classic = filterMode || !!searchTerm;
+  const layout = useMemo(() => classic
+    ? buildClassicLayout(matchingEntries, viewportAspect)
+    : buildFieldLayout(matchingEntries, viewportAspect), [matchingEntries, viewportAspect, classic]);
   const introId = useMemo(() => matchingEntries.find((entry) => entry.image)?.id ?? matchingEntries[0]?.id ?? null, [matchingEntries]);
-  const layoutSignature = (flat ? "flat:" : "field:") + matchingSignature;
+  const layoutSignature = layout.mode + ":" + matchingSignature;
   const previousSignatureRef = useRef(layoutSignature);
 
   useEffect(() => {
@@ -1355,6 +1418,7 @@ export default function ArchiveSearch({
     control.targetYaw = control.yaw;
     control.targetPitch = control.pitch;
     control.targetOffset.copy(control.offset);
+    control.targetRadiusScale = control.radiusScale;
     control.velocityYaw = 0;
     control.velocityPitch = 0;
     control.dragging = false;
@@ -1428,14 +1492,11 @@ export default function ArchiveSearch({
       pointerRef.current.distance = Math.hypot(event.clientX - pointerRef.current.startX, event.clientY - pointerRef.current.startY);
       if (pointerRef.current.distance >= 7) {
         const control = controlRef.current;
-        if(flat){
-          control.targetOffset.y=THREE.MathUtils.clamp(control.targetOffset.y-dy*10/window.innerHeight,0,layout.scroll);
-        }else{
-          control.targetYaw += dx * 0.005;
-          control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + dy * 0.004, -Math.PI/2, Math.PI/2);
-          control.velocityYaw = dx * 0.045;
-          control.velocityPitch = dy * 0.032;
-        }
+        const pitchLimit = classic ? CLASSIC_PITCH_LIMIT : Math.PI / 2;
+        control.targetYaw += dx * .005;
+        control.targetPitch = THREE.MathUtils.clamp(control.targetPitch + dy * .004, -pitchLimit, pitchLimit);
+        control.velocityYaw = dx * .045;
+        control.velocityPitch = dy * .032;
       }
       pointerRef.current.x = event.clientX;
       pointerRef.current.y = event.clientY;
@@ -1454,15 +1515,15 @@ export default function ArchiveSearch({
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [controlsLocked,flat,layout.scroll]);
+  }, [controlsLocked, classic]);
 
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
     if (controlsLocked || event.ctrlKey) return;
     const control = controlRef.current;
     wake.current();
     const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?window.innerHeight:1);
-    if(flat){
-      control.targetOffset.y=THREE.MathUtils.clamp(control.targetOffset.y+delta*10/window.innerHeight,0,layout.scroll);
+    if (classic) {
+      control.targetRadiusScale = THREE.MathUtils.clamp(control.targetRadiusScale + delta * .00052, ZOOM_MIN_SCALE, ZOOM_MAX_SCALE);
       return;
     }
     const step=THREE.MathUtils.clamp(delta,-450,450)*.023;
@@ -1565,7 +1626,7 @@ export default function ArchiveSearch({
       </div>
       <span ref={note} className="search-common-clues"/>
       <div className="search-hud">
-        <span>{flat?(layout.scroll?'上下滚动 / 点击案例':'点击案例'):'拖动旋转 / 滚轮前进或后退 / 点击案例'}</span>
+        <span>{classic ? '拖动旋转 / 滚轮缩放 / 点击案例' : '拖动旋转 / 滚轮前进或后退 / 点击案例'}</span>
       </div>
       {selected && (state === 'revealing' || state === 'detail' || state === 'closing') && (
         <SearchDetailPanel entry={selected.entry} state={state} onClose={closeEntry} />
