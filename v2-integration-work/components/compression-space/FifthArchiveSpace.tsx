@@ -160,14 +160,8 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
   const prepareImage=useCallback((key:string,preview:FifthPreview)=>{
     const cached=sourceCache.current.get(key);
     if(cached)return cached;
-    // The inset uses the original preview. The moving frame only needs a small texture.
-    const canvas=document.createElement('canvas');
-    const {naturalWidth:w,naturalHeight:h}=preview.image;
-    const ratio=Math.min(1,384/Math.max(w,h));
-    canvas.width=Math.max(1,Math.round(w*ratio));
-    canvas.height=Math.max(1,Math.round(h*ratio));
-    canvas.getContext('2d')!.drawImage(preview.image,0,0,canvas.width,canvas.height);
-    const texture=new THREE.CanvasTexture(canvas);
+    const texture=new THREE.Texture(preview.image);
+    texture.needsUpdate=true;
     texture.colorSpace=THREE.SRGBColorSpace;
     texture.minFilter=THREE.LinearFilter;
     texture.generateMipmaps=false;

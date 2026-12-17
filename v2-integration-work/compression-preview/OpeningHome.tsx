@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState,useEffect,useCallback} from 'react';
-import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
+import {loadTunnelPreview,preloadColorPack,warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
 
@@ -10,8 +10,10 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
  const [resuming] = useState(() => !!readTunnelReturn());
  useEffect(() => {
    if (resuming) return;
-   // Load the shuffled entrance first, followed by the first material stations.
-   void warmFifthPreviews(archive.entries.filter(entry => entry.category === 'E1' || entry.category === 'MM'));
+   for (const entry of archive.entries) {
+     if (entry.category === 'E1') void loadTunnelPreview(entry).catch(() => {});
+   }
+   void preloadColorPack();
    const timer = window.setTimeout(() => { void loadHome().catch(() => {}); }, 180);
    return () => clearTimeout(timer);
  }, [archive, resuming]);

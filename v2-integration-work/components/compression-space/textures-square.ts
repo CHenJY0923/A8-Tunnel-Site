@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {loadFifthPreview} from './fifth-preview-cache';
+import {loadTunnelPreview} from './fifth-preview-cache';
 import { SPACE, type Case } from './model-square';
 export type Pictures = { color: THREE.Texture; label: THREE.Texture;
   stripColor: THREE.Texture; labelFraction: number; aspect:number };
@@ -86,7 +86,7 @@ export function pictures(entry: Case, _horizontal=false,anisotropy=1,natural=fal
       active--;drain();
     };
     // Yield between image decodes/texture allocations so input and paint can run.
-    loadFifthPreview(entry).then(preview=>{
+    loadTunnelPreview(entry).then(preview=>{
       image=preview.image;
       setTimeout(()=>finish(true),0);
     },()=>finish(false));
