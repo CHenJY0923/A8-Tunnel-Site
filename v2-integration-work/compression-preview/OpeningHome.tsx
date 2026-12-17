@@ -16,6 +16,9 @@ export default function OpeningHome({archive}: {archive:Parameters<typeof import
    return () => clearTimeout(timer);
  }, [archive, resuming]);
  const [loadScene, setLoadScene] = useState(resuming);
+ useEffect(() => {
+   if (loadScene) void warmFifthPreviews(archive.entries);
+ }, [loadScene, archive]);
  const [opening, setOpening] = useState(!resuming);
  const [ready, setReady] = useState(false);
  useEffect(() => {

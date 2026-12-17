@@ -23,7 +23,7 @@ export function loadFifthPreview(entry:Case):Promise<FifthPreview>{
   pending.set(id,promise);
   return promise;
 }
-export async function warmFifthPreviews(entries:Case[]){
-  const queue=[...new Map(entries.filter(e=>e.image).map(e=>[key(e),e])).values()];
-  await Promise.all(Array.from({length:6},async()=>{while(queue.length){const entry=queue.shift()!;try{await loadFifthPreview(entry);}catch{/* leave the last usable preview in place */}}}));
+export async function warmFifthPreviews(entries:Case[],concurrency=12){
+  const queue=[...new Map(entries.filter(e=>e.image&&!cachedFifthPreview(e)).map(e=>[key(e),e])).values()];
+  await Promise.all(Array.from({length:Math.min(concurrency,queue.length)},async()=>{while(queue.length){const entry=queue.shift()!;try{await loadFifthPreview(entry);}catch{/* leave the last usable preview in place */}}}));
 }

@@ -177,8 +177,9 @@ function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,foc
     return value;
   },[gl]);
   useEffect(()=>{
-    const entries=[...new Map(colorFrames.filter(f=>f.destination)
+    const entries=[...new Map(colorFrames.filter(f=>f.destination).sort((a,b)=>a.depthIndex-b.depthIndex)
       .map(f=>[f.destination!.entry.id,f.destination!.entry])).values()];
+    void warmFifthPreviews(entries,24);
     let frame=0;
     const upload=()=>{
       const start=performance.now();
@@ -449,10 +450,7 @@ export default function FifthArchiveSpace({items,anchor,motion,onClose,onCovered
   useLayoutEffect(()=>{
     if(root.current){delete root.current.dataset.transit;delete root.current.dataset.fifthState;}
   },[items]);
-  useEffect(()=>{
-    if(items)void warmFifthPreviews(items.map(item=>item.entry));
-    return()=>{requestedPreview.current=null;};
-  },[items]);
+  useEffect(()=>()=>{requestedPreview.current=null;},[items]);
   useEffect(()=>{if(open&&anchor?.direct)onCovered();},[open,anchor,onCovered]);
   const finishTransit=useCallback(()=>{
     input.current.inside=false;input.current.manual=null;input.current.click=false;input.current.keyboard=false;
