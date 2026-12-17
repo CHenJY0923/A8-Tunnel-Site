@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import {ArrowLeft,SlidersHorizontal,X,Moon,Sun} from 'lucide-react';
 import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-preview-cache';
 import './search-controls.css';
-import {CaseLinks,commonClues} from './CaseLinks';
+import { CaseLinks, buildRelations, type CaseRelations } from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
 
 type Entry = {
@@ -230,7 +230,7 @@ function buildClassicLayout(entries: Entry[], aspect: number): SearchLayout {
   return { items, byId: new Map(items.map(item => [item.entry.id, item])), mode, period: 0 };
 }
 
-function buildFieldLayout(entries: Entry[], aspect: number): SearchLayout {
+function buildFieldLayout(entries: Entry[], aspect: number, relations: CaseRelations): SearchLayout {
   const ordered = [...entries].sort((a,b) => hash(a.id) - hash(b.id));
   const count = ordered.length;
   const narrow = aspect < .85;
@@ -242,26 +242,34 @@ function buildFieldLayout(entries: Entry[], aspect: number): SearchLayout {
     const coord=(stride:number)=>period*(((order*stride+.5)%count)/count-.5+(fraction(seed^stride)-.5)*.063);
     return {entry,position:[coord(35),coord(55),coord(1)],order,size:stableSize(entry)*(narrow ? .51:.73)};
   });
-  // Put related entries next to one another in space before the first frame.
-  const paired=new Set<LayoutTarget>();
-  for(const a of items){
-    if(paired.has(a))continue;
-    paired.add(a);
-    let partner:LayoutTarget|undefined,slot:LayoutTarget|undefined,nearest=Infinity,score=0;
-    for(const b of items){
-      if(paired.has(b))continue;
-      const d=a.position.reduce((sum,x,k)=>{
-        const dx=Math.abs(x-b.position[k]);
-        return sum+Math.min(dx,period-dx)**2;
-      },0);
-      if(d<nearest){slot=b;nearest=d;}
-      const clues=commonClues(a.entry,b.entry);
-      const rank=clues.length+Number(b.entry.tags.includes(clues[1]));
-      if(rank>score){score=rank;partner=b;}
-    }
-    if(slot&&partner){
-      [slot.entry,partner.entry]=[partner.entry,slot.entry];
-      paired.add(slot);
+  // Move catalogued partners to nearby slots in the fixed lattice. Swapping
+  // entries preserves the field density and never adds a duplicate photo.
+  const slotByCase = new Map(items.map(slot => [slot.entry.id, slot]));
+  const assigned = new Set<LayoutTarget>();
+  for (const source of items) {
+    if (assigned.has(source)) continue;
+    assigned.add(source);
+    const partners = relations.get(source.entry.id) ?? [];
+    for (const { entry } of partners.slice(0, 2)) {
+      const original = slotByCase.get(entry.id);
+      if (!original || assigned.has(original)) continue;
+      let nearest = original;
+      let distance = Infinity;
+      for (const slot of items) {
+        if (assigned.has(slot)) continue;
+        const squared = source.position.reduce((sum, coordinate, axis) => {
+          const delta = Math.abs(coordinate - slot.position[axis]);
+          return sum + Math.min(delta, period - delta) ** 2;
+        }, 0);
+        if (squared < distance) {
+          distance = squared;
+          nearest = slot;
+        }
+      }
+      [nearest.entry, original.entry] = [original.entry, nearest.entry];
+      slotByCase.set(nearest.entry.id, nearest);
+      slotByCase.set(original.entry.id, original);
+      assigned.add(nearest);
     }
   }
   // Reserve the header and separate silhouettes in the resting view.
@@ -763,7 +771,7 @@ const ArchivePlane = memo(function ArchivePlane(props: {
 });
 
 function SphereGroup({
-  note,night,archive,reducedMotion,
+  note,night,archive,relations,reducedMotion,
   layout,
   state,
   introId,
@@ -778,6 +786,7 @@ function SphereGroup({
   night:boolean;
   reducedMotion:boolean;
   archive: Archive;
+  relations: CaseRelations;
   layout: SearchLayout;
   state: InteractionState;
   introId: string | null;
@@ -902,7 +911,7 @@ function SphereGroup({
   },-1);
 
   return <>
-    <CaseLinks note={note} entries={archive.entries} group={groupRef} night={night} enabled={browseReady && layout.mode === 'field'}/>
+    <CaseLinks note={note} relations={relations} entries={archive.entries} group={groupRef} night={night} enabled={browseReady && layout.mode === 'field'}/>
     <group ref={groupRef}>
       {loadOrder.slice(0, loadedCount).map((entry) => (
         <Suspense key={entry.id} fallback={null}>
@@ -1370,9 +1379,10 @@ export default function ArchiveSearch({
   }), [archive.entries, filters, searchTerm]);
   const matchingSignature = useMemo(() => matchingEntries.map((entry) => entry.id).sort().join('|'), [matchingEntries]);
   const classic = filterMode || !!searchTerm;
+  const relations = useMemo(() => buildRelations(archive.entries), [archive.entries]);
   const layout = useMemo(() => classic
     ? buildClassicLayout(matchingEntries, viewportAspect)
-    : buildFieldLayout(matchingEntries, viewportAspect), [matchingEntries, viewportAspect, classic]);
+    : buildFieldLayout(matchingEntries, viewportAspect, relations), [matchingEntries, viewportAspect, classic, relations]);
   const introId = useMemo(() => matchingEntries.find((entry) => entry.image)?.id ?? matchingEntries[0]?.id ?? null, [matchingEntries]);
   const layoutSignature = layout.mode + ":" + matchingSignature;
   const previousSignatureRef = useRef(layoutSignature);
@@ -1552,7 +1562,7 @@ export default function ArchiveSearch({
             }}
           />
           <SphereGroup
-            note={note} night={night} archive={archive} reducedMotion={reducedMotion}
+            note={note} night={night} archive={archive} relations={relations} reducedMotion={reducedMotion}
             layout={layout}
             state={sceneState}
             introId={introId}

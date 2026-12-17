@@ -7,15 +7,6 @@ type Case={id:string;title:string;tags:string[];tunnelTypes?:string[]};
 type Card={x:number;y:number;w:number;h:number;z:number;entry:Case;hot:boolean};
 type Segment={a:Card;b:Card;x:number;y:number;dx:number;dy:number;length:number;label:string;key:string};
 
-// A category alone is too broad. A visible pair must share at least two
-// keywords, or one keyword and the same tunnel type.
-export function commonClues(a:Case,b:Case){
-  const tags=a.tags.filter(t=>b.tags.includes(t));
-  if(tags.length>=2)return tags.slice(0,2);
-  const type=a.tunnelTypes?.find(t=>b.tunnelTypes?.includes(t));
-  return tags.length&&type?[tags[0],type]:[];
-}
-
 function intersects(s:Segment,r:Card){
   let lo=0,hi=1;
   const clip=(p:number,d:number,size:number)=>{
@@ -38,10 +29,12 @@ function crosses(a:Segment,b:Segment){
 type RelatedCase = { entry: Case; clues: string[] };
 
 const MAX_RELATED_CASES = 3;
+const MAX_IDLE_CONNECTIONS = 6;
+export type CaseRelations = Map<string, RelatedCase[]>;
 
 // Build the same undirected connections for every viewport. Visibility
 // determines which edges are drawn, never which cases are related.
-export function buildRelations(entries: Case[]) {
+export function buildRelations(entries: Case[]): CaseRelations {
   const frequency = new Map<string, number>();
   const relations = new Map<string, RelatedCase[]>();
   for (const entry of entries) {
@@ -100,13 +93,15 @@ function makeSegment(a: Card, b: Card, clues: string[]): Segment | undefined {
   };
 }
 
-function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limit: number, maxLength: number) {
+function idleSegments(cards: Card[], relations: CaseRelations, size: { width: number; height: number }) {
   const byId = new Map(cards.map(card => [card.entry.id, card]));
   const candidates: Segment[] = [];
+  const limit = size.width < 650 ? 4 : MAX_IDLE_CONNECTIONS;
+  const maxLength = Math.min(320, size.width * .53, size.height * .43);
   for (const a of cards) {
     for (const match of relations.get(a.entry.id) ?? []) {
       const b = byId.get(match.entry.id);
-      if (!b || Math.abs(a.z - b.z) > 13) continue;
+      if (!b || a.entry.id >= b.entry.id || Math.abs(a.z - b.z) > 17) continue;
       const segment = makeSegment(a, b, match.clues);
       if (!segment || segment.length < 22 || segment.length > maxLength) continue;
       if (!cards.some(card => card !== a && card !== b && intersects(segment, card))) {
@@ -116,13 +111,18 @@ function idleSegments(cards: Card[], relations: Map<string, RelatedCase[]>, limi
   }
   candidates.sort((a, b) => a.length - b.length);
   const chosen: Segment[] = [];
-  const used = new Set<Card>();
-  for (const segment of candidates) {
-    if (used.has(segment.a) || used.has(segment.b) || chosen.some(other => crosses(segment, other))) continue;
-    chosen.push(segment);
-    used.add(segment.a);
-    used.add(segment.b);
-    if (chosen.length === limit) break;
+  const degree = new Map<Card, number>();
+  // Distribute the first pass around the viewport, then allow a second edge
+  // where neighbouring matches are visible without crossing a line.
+  for (const allowance of [1, 2]) {
+    for (const segment of candidates) {
+      if ((degree.get(segment.a) ?? 0) >= allowance || (degree.get(segment.b) ?? 0) >= allowance) continue;
+      if (chosen.includes(segment) || chosen.some(other => crosses(segment, other))) continue;
+      chosen.push(segment);
+      degree.set(segment.a, (degree.get(segment.a) ?? 0) + 1);
+      degree.set(segment.b, (degree.get(segment.b) ?? 0) + 1);
+      if (chosen.length === limit) return chosen;
+    }
   }
   return chosen;
 }
@@ -141,13 +141,12 @@ void main(){
   gl_FragColor=vec4(mix(vec3(.18,.23,.28),vec3(.93,.95,1.),night),a*vStyle.y);
 }`;
 
-export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
+export function CaseLinks({entries,relations,group,night,enabled,note}:{entries:Case[];relations:CaseRelations;group:MutableRefObject<THREE.Group|null>;night:boolean;enabled:boolean;note:MutableRefObject<HTMLSpanElement|null>}){
   const invalidate=useThree(s=>s.invalidate);
-  const relations = useMemo(() => buildRelations(entries), [entries]);
   const lines=useMemo(()=>{
     const geometry=new THREE.BufferGeometry();
-    const positions=new THREE.BufferAttribute(new Float32Array(6*6*3),3);
-    const style=new THREE.BufferAttribute(new Float32Array(6*6*2),2);
+    const positions=new THREE.BufferAttribute(new Float32Array(MAX_IDLE_CONNECTIONS*6*3),3);
+    const style=new THREE.BufferAttribute(new Float32Array(MAX_IDLE_CONNECTIONS*6*2),2);
     geometry.setAttribute('position',positions);geometry.setAttribute('style',style);
     const uniforms={night:{value:0},lineHalfWidth:{value:.46}};
     const wire=new THREE.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,
@@ -203,7 +202,7 @@ export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];gro
       }).join(' / ');
       if (note.current && note.current.textContent !== label) note.current.textContent = label;
     } else {
-      chosen.push(...idleSegments(cards, relations, size.width < 650 ? 3 : 6, Math.min(230, size.width * .42, size.height * .32)));
+      chosen.push(...idleSegments(cards, relations, size));
       if (note.current?.textContent) note.current.textContent = '';
     }
     const next=new Map<string,number>();
@@ -211,7 +210,7 @@ export function CaseLinks({entries,group,night,enabled,note}:{entries:Case[];gro
     const aaExtent = 1.5;
     uniforms.lineHalfWidth.value = hot ? .33 : .46;
     for(const s of chosen){
-      const target=hot ? .44 : night ? .16 : .135;
+      const target=hot ? .44 : night ? .19 : .16;
       const alpha=THREE.MathUtils.damp(lines.opacity.get(s.key)??0,target,16,Math.min(dt,.05));
       if(Math.abs(alpha-target)>.004)invalidate();
       next.set(s.key,alpha);
