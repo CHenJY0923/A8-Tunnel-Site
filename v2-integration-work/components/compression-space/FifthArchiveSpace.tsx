@@ -9,6 +9,7 @@ import {cachedHomePhoto} from './home-photo-atlas';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
 import {createColorStripTexture} from './fifth-color-palette';
+import {createColorRibbons} from './fifth-color-ribbons';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
 import FifthTopNavigation from './FifthTopNavigation';
@@ -128,8 +129,15 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:frameVertex,fragmentShader:frameFragment,
     uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0},
       uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1},
-      uColorStrips:{value:null},uStripCount:{value:1}},transparent:true,
+      uColorStrips:{value:null},uStripCount:{value:1},uOutlineOpacity:{value:1}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
+  const ribbons=useMemo(()=>createColorRibbons(colorFrames,tunnelIds,{
+    uSelectedTunnel:material.uniforms.uSelectedTunnel,
+    uSelectedLocalDepth:material.uniforms.uSelectedLocalDepth,
+    uFrontBlend:material.uniforms.uFrontBlend,
+  }),[colorFrames,tunnelIds,material]);
+  useEffect(()=>()=>{ribbons.geometry.dispose();ribbons.material.dispose();ribbons.texture.dispose();},[ribbons]);
+  const ribbonMesh=useRef<THREE.Mesh>(null);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
   // in the photo's projected rectangle, without changing its real coordinates.
@@ -216,6 +224,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     material.uniforms.uViewportHeight.value=size.height;
     material.uniforms.uPixelRatio.value=gl.getPixelRatio();
     if(transit.current.active||preparedFrames.current!==colorFrames){
+      if(ribbonMesh.current)ribbonMesh.current.visible=false;
       if(transit.current.active)invalidate();
       if(root.current)root.current.dataset.fifthState=JSON.stringify({count:frames.length,branches:8,active:null,
         archiveId:null,unfold:0,destination:null,interactive:false});
@@ -247,6 +256,11 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     if(scene.background instanceof THREE.Color)scene.background.setScalar(mix*(clueNight?0:1));
     material.uniforms.uClueNight.value=clueNight?mix:0;
     material.uniforms.uColorOptics.value=1-mix;
+    const surfaceMix=1-THREE.MathUtils.smoothstep(layoutMix.current,0,.23);
+    ribbons.material.uniforms.uReveal.value=surfaceMix;
+    material.uniforms.uOutlineOpacity.value=1-surfaceMix;
+    if(ribbonMesh.current)ribbonMesh.current.visible=surfaceMix>.001;
+    if(instanced.current)instanced.current.visible=surfaceMix<.999;
     const colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
     // Static slots need no matrix/attribute upload or picking-plane rebuild.
     // Only mode/scale/focus changes and their interpolation change the layout.
@@ -380,6 +394,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   return <>
     <color attach="background" args={['#000']}/>
     {mode==='clue'&&!wasMoving.current&&<ClueRelations layout={clue} focus={focus} archiveId={null}/> }
+    <mesh ref={ribbonMesh} visible={false} geometry={ribbons.geometry} material={ribbons.material} frustumCulled={false} raycast={()=>{}} renderOrder={-1}/>
     <instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>
     <mesh ref={expanded} visible={false} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>
   </>;

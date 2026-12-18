@@ -76,7 +76,7 @@ void main(){
 
 export const frameFragment = `
 uniform float uActive,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueNight;
-uniform float uColorOptics,uPixelRatio,uStripCount;
+uniform float uColorOptics,uPixelRatio,uStripCount,uOutlineOpacity;
 uniform sampler2D uColorStrips;
 varying vec2 vUv; varying vec3 vTint; varying float vIndex,vDepth;
 varying vec2 vStyle;
@@ -124,7 +124,7 @@ void main(){
   float sameTunnel=1.0-step(.1,abs(vTunnel-uSelectedTunnel));
   float foreground=sameTunnel*(1.0-step(uSelectedLocalDepth,vLocalDepth));
   float fade=mix(1.0,${glsl(FIFTH_HOVER.frontOpacity)},foreground*uFrontBlend);
-  gl_FragColor=vec4(color,clamp(alpha*inkOpacity*fade,0.0,1.0));
+  gl_FragColor=vec4(color,clamp(alpha*inkOpacity*fade*uOutlineOpacity,0.0,1.0));
   #include <colorspace_fragment>
 }
 `;
