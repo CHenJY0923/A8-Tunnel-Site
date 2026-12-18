@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { FIFTH_HOVER } from './fifth-hover-layers';
 
 // The band and its feather are measured in CSS pixels on the projected rectangle.
@@ -11,10 +10,6 @@ export const FIFTH_COLOR_STYLE = {
   apertureLimit: .28,
   featherPixels: .96,
   depthFeather: .84,
-  saturation: 1.58,
-  lightnessFloor: .052,
-  lightnessCeiling: .85,
-  lightnessCurve: .75,
   opacity: .93,
   shoulderBrightness: .44,
   crestBrightness: 1.13,
@@ -23,14 +18,6 @@ export const FIFTH_COLOR_STYLE = {
 
 const style = FIFTH_COLOR_STYLE;
 const glsl = (value: number) => value.toFixed(3);
-
-export function colorFrameTint(primary: readonly number[]) {
-  const tint = new THREE.Color().setRGB(primary[0], primary[1], primary[2], THREE.SRGBColorSpace);
-  const { h, s, l } = tint.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
-  const saturation = 1 - Math.pow(1 - s, style.saturation);
-  const lightness = THREE.MathUtils.lerp(style.lightnessFloor, style.lightnessCeiling, Math.pow(l, style.lightnessCurve));
-  return tint.setHSL(h, saturation, lightness, THREE.SRGBColorSpace);
-}
 
 export const frameVertex = `
 attribute vec3 archiveTint;
@@ -110,7 +97,7 @@ void main(){
       (1.0-smoothstep(outerWidth-feather,outerWidth+feather,distance));
 
     // Keep the pigment uniform along the whole outline. Softness comes from
-    // the cross-section and the overlap of frames with different source colors.
+    // the cross-section and the overlap of frames with different palette colors.
     float crossBand=clamp((distance+innerWidth)/max(.01,vBandWidth),0.0,1.0);
     float crest=sin(crossBand*3.141593);
     float brightness=mix(${glsl(style.shoulderBrightness)},${glsl(style.crestBrightness)},crest);

@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import type {ArchiveDestination} from './archive-destinations';
 import composition from './fifth-composition.json';
 import profiles from './fifth-image-colors.json';
-import {colorFrameTint} from './fifth-color-optics';
+import {colorFrameTint,type ColorTunnelFamily} from './fifth-color-palette';
 
 export const FIFTH_SPACE={branches:8,cameraZ:13,fov:54,far:1200,unfoldSeconds:1.05,hitPixels:8} as const;
 export const FIFTH_COMPOSITION=composition;
 export type ArchiveFrame={destination:ArchiveDestination|null;strokeEntryId:string;index:number;branch:number;depthIndex:number;
  position:THREE.Vector3;quaternion:THREE.Quaternion;width:number;height:number;corners:THREE.Vector3[];
  tint:THREE.Color;edgeWidth:number;opacity:number;depthFraction:number;channelId:string};
-type Profile={primary:number[];hue:number;value:number;family:string;image:string};
+type Profile={hue:number;value:number;family:ColorTunnelFamily};
 const families=['blue','red','light','cyan','yellow','purple','green','dark'];
-const familyByChannel:Record<string,string>={'left-blue':'blue','upper-left-red':'red','top-white':'light',
+const familyByChannel:Record<string,ColorTunnelFamily>={'left-blue':'blue','upper-left-red':'red','top-white':'light',
  'right-teal':'cyan','lower-left-red-orange':'yellow','lower-right-yellow':'purple','bottom-cyan':'green','upper-right-small':'dark'};
 
 // Compare the projected distance travelled by each stack's furthest corner.
@@ -46,7 +46,7 @@ export function archiveFrames(items:ArchiveDestination[],aspect:number):ArchiveF
    const cy=(outerCenter[1]*(1-t)+channel.innerCenter[1]*t)*fit+offsetY;
    const position=new THREE.Vector3((cx/viewportW*2-1)*tan*distance*aspect,(1-cy/viewportH*2)*tan*distance,FIFTH_SPACE.cameraZ-distance);
    const quaternion=new THREE.Quaternion(),corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([u,v])=>new THREE.Vector3(u*width,v*height,0).add(position));
-   const tint=colorFrameTint(profile.primary);
+   const tint=colorFrameTint(family,t,profile.value);
    frames.push({destination:item,strokeEntryId:item.entry.id,index:frames.length,branch:families.indexOf(family),depthIndex,
     position,quaternion,width,height,corners,tint,edgeWidth:channel.edgeWidth,opacity:channel.opacity,depthFraction:t,channelId:'hue-'+family});
   }
