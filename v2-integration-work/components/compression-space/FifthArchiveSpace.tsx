@@ -6,6 +6,7 @@ import type {ArchiveDestination} from './archive-destinations';
 import type {Case} from './model-tuned';
 import {cachedFifthPreview,loadFifthPreview,warmFifthPreviews,type FifthPreview} from './fifth-preview-cache';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
+import {frameVertex,frameFragment} from './fifth-color-optics';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
 import FifthTopNavigation from './FifthTopNavigation';
@@ -23,50 +24,6 @@ export {FIFTH_HOVER} from './fifth-hover-layers';
 const FRAME_STROKE_PIXELS=1;
 
 type Input={x:number;y:number;inside:boolean;revision:number;manual:number|null;click:boolean;keyboard:boolean;zoom:number};
-const compressedVertex=`
-attribute vec3 archiveTint;
-attribute vec2 archiveStyle;
-attribute vec2 archiveStroke;
-attribute vec2 inset;
-attribute vec3 archiveIdentity;
-attribute float archiveDepth;
-varying vec2 vUv;
-varying vec3 vTint;
-varying vec2 vStyle;
-varying vec2 vStroke;
-varying float vIndex,vDepth;
-varying float vTunnel,vLocalDepth;
-void main(){
- vec3 p=position;p.xy+=inset*min(archiveStroke*2.2,vec2(0.5));
- vUv=p.xy+0.5;vTint=archiveTint;vStyle=archiveStyle;vStroke=archiveStroke;
- vIndex=archiveIdentity.x;vDepth=archiveDepth;
- vTunnel=archiveIdentity.y;vLocalDepth=archiveIdentity.z;
- gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.0);}`;
-// Every archive uses the same continuous, flat-colour hairline border.
-const compressedFragment=`
-uniform float uActive,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueNight;
-varying vec2 vUv;varying vec3 vTint;varying float vIndex,vDepth;
-varying vec2 vStyle;
-varying vec2 vStroke;
-varying float vTunnel,vLocalDepth;
-void main(){
- float selected=1.0-step(0.1,abs(vIndex-uActive));
- if(vStyle.y<0.0001)discard;
- vec2 width=vStroke*(1.0+selected*0.45);
- float edge=min(min(vUv.x,1.0-vUv.x)/width.x,min(vUv.y,1.0-vUv.y)/width.y);
- if(edge>1.0)discard;
- vec3 c=vTint;
- float core=1.0-smoothstep(0.65,1.0,edge);
- // First restrict to the selected passage, then compare local ordering.
- // A world/view depth comparison would incorrectly fade unrelated tunnels.
- float sameTunnel=1.0-step(0.1,abs(vTunnel-uSelectedTunnel));
- float foreground=sameTunnel*(1.0-step(uSelectedLocalDepth,vLocalDepth));
- float fade=mix(1.0,${FIFTH_HOVER.frontOpacity.toFixed(2)},foreground*uFrontBlend);
- c=mix(c,vec3(1.0)-c,uClueNight);
- gl_FragColor=vec4(c*(1.0+selected*0.6),
-   core*vStyle.y*(1.0-vDepth*0.15)*fade);
- #include <colorspace_fragment>
-}`;
 const filledImageFragment=`
 uniform sampler2D uImage;uniform vec2 uCover;varying vec2 vUv;
 void main(){
@@ -144,8 +101,9 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     geometry.setAttribute('archiveStroke',new THREE.InstancedBufferAttribute(strokes,2));
     return geometry;
   },[frames,size.height,tunnelIds]);
-  const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:compressedVertex,fragmentShader:compressedFragment,
-    uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0}},transparent:true,
+  const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:frameVertex,fragmentShader:frameFragment,
+    uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0},
+      uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
@@ -243,6 +201,8 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   useFrame((_,delta)=>{
     const dt=Math.min(.05,delta);
     const state=input.current;
+    material.uniforms.uViewportHeight.value=size.height;
+    material.uniforms.uPixelRatio.value=gl.getPixelRatio();
     if(transit.current.active||preparedFrames.current!==colorFrames){
       if(transit.current.active)invalidate();
       if(root.current)root.current.dataset.fifthState=JSON.stringify({count:frames.length,branches:8,active:null,
@@ -274,6 +234,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     const mix=THREE.MathUtils.smoothstep(layoutMix.current,0,1);
     if(scene.background instanceof THREE.Color)scene.background.setScalar(mix*(clueNight?0:1));
     material.uniforms.uClueNight.value=clueNight?mix:0;
+    material.uniforms.uColorOptics.value=1-mix;
     const colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
     // Static slots need no matrix/attribute upload or picking-plane rebuild.
     // Only mode/scale/focus changes and their interpolation change the layout.
@@ -547,7 +508,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     </Canvas>}
     {open&&<>
     {arrived&&!previewsReady&&<div className="fifth-preview-loading" role="status" aria-label="正在准备五维空间图片">
-      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt=""/></div>
+      <div className="page-transition-animation"><img src="/A8-Tunnel/tunnel-loader-sprite.png" alt=""/></div>
     </div>}
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}

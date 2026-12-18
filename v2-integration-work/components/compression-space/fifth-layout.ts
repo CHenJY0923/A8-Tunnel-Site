@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {ArchiveDestination} from './archive-destinations';
 import composition from './fifth-composition.json';
 import profiles from './fifth-image-colors.json';
+import {colorFrameTint} from './fifth-color-optics';
 
 export const FIFTH_SPACE={branches:8,cameraZ:13,fov:54,far:1200,unfoldSeconds:1.05,hitPixels:8} as const;
 export const FIFTH_COMPOSITION=composition;
@@ -45,12 +46,7 @@ export function archiveFrames(items:ArchiveDestination[],aspect:number):ArchiveF
    const cy=(outerCenter[1]*(1-t)+channel.innerCenter[1]*t)*fit+offsetY;
    const position=new THREE.Vector3((cx/viewportW*2-1)*tan*distance*aspect,(1-cy/viewportH*2)*tan*distance,FIFTH_SPACE.cameraZ-distance);
    const quaternion=new THREE.Quaternion(),corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([u,v])=>new THREE.Vector3(u*width,v*height,0).add(position));
-   const tint=new THREE.Color().setRGB(profile.primary[0],profile.primary[1],profile.primary[2],THREE.SRGBColorSpace);
-   // Lift the thumbnail's own tone, keeping its hue and the neutral families.
-   const hsl=tint.getHSL({h:0,s:0,l:0},THREE.SRGBColorSpace);
-   const lift=.075+.065*(.5+.5*Math.sin(t*9+families.indexOf(family)));
-   tint.setHSL(hsl.h,Math.min(1,hsl.s*(1.14+.08*Math.sin(t*12))+Math.min(.10,hsl.s*.30)),
-    hsl.l+(1-hsl.l)*(.23+lift),THREE.SRGBColorSpace);
+   const tint=colorFrameTint(profile.primary);
    frames.push({destination:item,strokeEntryId:item.entry.id,index:frames.length,branch:families.indexOf(family),depthIndex,
     position,quaternion,width,height,corners,tint,edgeWidth:channel.edgeWidth,opacity:channel.opacity,depthFraction:t,channelId:'hue-'+family});
   }
