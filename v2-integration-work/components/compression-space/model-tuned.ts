@@ -28,7 +28,7 @@ export type Pose = {
   curve?: { side: -1|1; row: number; centre: number; length: number };
 };
 export type Track = { entry: Case; index: number; count: number;
-  side: -1 | 1; slot: number; transfer: boolean };
+  side: -1 | 1; slot: number; transfer: boolean; photoRow?: number };
 export const mod = (value: number, period: number) => ((value % period) + period) % period;
 export const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t*t*(3-2*t); };
 
@@ -134,7 +134,7 @@ export function layout(width: number, height: number, tuning: Tuning = DEFAULT_T
   const nearDepth = TUNING_LIMITS.nearDepth;
   const farDepth = Math.max(requestedDepth, intake + SPACE.wallWidth * 2);
   const span = farDepth - nearDepth;
-  const spacing = span / layers;
+  const spacing = span / layers * (tuning.ringSpacing ?? 1);
   // One edge follows the bend to the block; the other then follows it in.
   // The whole sheet therefore travels a full width plus the bend, instead
   // of collapsing its entire width during the edge's short trip to the block.
@@ -150,6 +150,7 @@ export function layout(width: number, height: number, tuning: Tuning = DEFAULT_T
     blockScale:scale, rowY, wallX, horizontalY, horizontalWidth, horizontalColumnX,
     spaceAspect, verticalWallSpacing, horizontalWallSpacing,
     fov, layers, nearDepth, farDepth, span, spacing,
+    photoScale: tuning.photoScale ?? 1, photoRows: tuning.photoRows ?? 2,
     foldDuration, compressedSpan, compressedStripWidth };
 }
 

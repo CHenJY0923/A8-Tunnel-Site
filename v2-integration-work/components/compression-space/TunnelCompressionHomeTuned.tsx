@@ -8,6 +8,7 @@ import { SPACE, type Archive, type Case } from './model-tuned';
 import { createViews, viewEvents } from './views-tuned';
 import { ArchiveDetailCard } from './ArchiveChrome';
 import TuningPanel from './TuningPanel';
+import PhotoLayoutPanel from './PhotoLayoutPanel';
 import DotTuningPanel from './DotTuningPanel';
 import SingleTuningPanel from './SingleTuningPanel';
 import TunnelMiniMap from './TunnelMiniMap';
@@ -69,6 +70,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
   const [tunnelMode,setTunnelMode]=useState<'dual'|'single'>(resume?.mode??'single');
   const [modeChanging,setModeChanging]=useState(false);
   const [panelOpen,setPanelOpen]=useState(false);
+  const [photoPanelOpen,setPhotoPanelOpen]=useState(false);
   const [dotPanelOpen,setDotPanelOpen]=useState(false);
   const [singlePanelOpen,setSinglePanelOpen]=useState(false);
   const [miniMapOpen,setMiniMapOpen]=useState(false);
@@ -111,15 +113,18 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
         :event.altKey&&!event.ctrlKey&&!event.metaKey
           ?event.code==='Digit1'||event.key==='1'?'F1'
             :event.code==='Digit2'||event.key==='2'?'F2'
-            :event.code==='Digit3'||event.key==='3'?'F3':null
+            :event.code==='Digit3'||event.key==='3'?'F3'
+            :event.code==='Digit4'||event.key==='4'?'F4':null
           :null;
       if(!shortcut)return;
       event.preventDefault();
       event.stopPropagation();
       if(event.repeat)return;
-      if(shortcut==='F1'){setSinglePanelOpen(value=>!value);setPanelOpen(false);setDotPanelOpen(false);}
+      if(shortcut==='F4'){setPhotoPanelOpen(value=>!value);setPanelOpen(false);setDotPanelOpen(false);setSinglePanelOpen(false);}
+      else if(shortcut==='F1'){setSinglePanelOpen(value=>!value);setPanelOpen(false);setDotPanelOpen(false);}
       else if(shortcut==='F2') {setPanelOpen(value=>!value);setDotPanelOpen(false);setSinglePanelOpen(false);}
       else {setDotPanelOpen(value=>!value);setPanelOpen(false);setSinglePanelOpen(false);}
+      if(shortcut!=='F4')setPhotoPanelOpen(false);
       motion.current.pointerInside=false;
       motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;
     };
@@ -281,6 +286,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
           <World archive={archive} motion={motion} pane={pane} views={views} tunnelMode={tunnelMode}
             tuning={tuning} dotTuning={dotTuning} singleTuning={singleTuning} preparing={opening} routeActive={routeActive} onOpen={open} onIndex={enterIndex} onAnomaly={enterFifth}/>
         </Canvas>
+        {photoPanelOpen&&<PhotoLayoutPanel value={tuning} onChange={(key,value)=>setTuning(previous=>({...previous,[key]:value}))} onClose={()=>setPhotoPanelOpen(false)}/>}
         {panelOpen&&<TuningPanel value={tuning} onChange={(key,value)=>setTuning(previous=>({...previous,[key]:value}))}/>}
         {singlePanelOpen&&<SingleTuningPanel value={singleTuning}
           onChange={(key,value)=>setSingleTuning(previous=>({...previous,[key]:value}))}/>}

@@ -118,9 +118,10 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
   const amount=useRef(0);
   const isDense='denseDepth' in track;
   const isFinite='finiteOnly' in track;
-  const instanceId=isDense?`dense:${track.side}:${track.slot}:${track.index}`
+  const extraRow=track.photoRow??-1;
+  const instanceId=(isDense?`dense:${track.side}:${track.slot}:${track.index}`
     :isFinite?`finite:${track.side}:${track.slot}:${track.index}`
-    :`${track.transfer?'transport':track.side}:${track.slot}:${track.index}`;
+    :`${track.transfer?'transport':track.side}:${track.slot}:${track.index}`)+(extraRow>=0?':row'+extraRow:'');
   const bounds=useMemo(()=>denseOrigin===null?null:finiteSingleRange(denseOrigin,l),[denseOrigin,l]);
   const lastShape=useRef('flat');
   const draft=useRef<Pictures|null>(null);
@@ -149,7 +150,7 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     if(!group.current || !face.current)return;
     const maps=currentMap.current;
     if(!maps)batch.pending++;
-    if(!maps||(modeMix.current>=.999&&(track.transfer||track.side===1&&track.slot>=4))){
+    if((l.photoRows===1 && track.slot%2===1)||!maps||(modeMix.current>=.999&&(track.transfer||track.side===1&&track.slot>=4))){
       group.current.visible=false;
       if(release.current){release.current();release.current=null;currentMap.current=draft.current;}
       return;
@@ -186,7 +187,7 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
       ?readingDepth(targetDepth,focus,motion.current.progress,denseOrigin,l):-p.z;
     const inside=fixedDepth===null||bounds===null||fixedDepth>=bounds.start-1e-7&&fixedDepth<=bounds.end+1e-7;
     const presence=isDense||isFinite?modeWeight:inside?1:1-modeWeight;
-    group.current.visible=p.visible && !!maps && (!joiningSheet || merge<.999)
+    group.current.visible=p.visible && (extraRow<0||p.phase==='wall') && !!maps && (!joiningSheet || merge<.999)
       && presence>.001
       && (!(isDense||isFinite||modeWeight>=.999&&fixedDepth!==null)
         || renderDepth>=l.nearDepth && renderDepth<=l.farDepth+5);
@@ -216,6 +217,12 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     amount.current=THREE.MathUtils.damp(amount.current,motion.current.hoveredInstanceId===instanceId&&!motion.current.dragging?1:0,11,delta);
     const a=amount.current;
     group.current.position.set(track.transfer?p.x*(1-merge):p.x-track.side*l.axisOffset*merge,p.y,-renderDepth);
+    if(l.photoRows!==2 && p.phase==='wall'){
+      const rowIndex=extraRow>=0?extraRow:track.slot%2;
+      const amount=l.photoRows===1?0:(rowIndex/(l.photoRows-1)*2-1);
+      if(track.slot<4)group.current.position.y=amount*l.rowY;
+      else group.current.position.x+=amount*l.horizontalColumnX-(track.slot%2===0?-l.horizontalColumnX:l.horizontalColumnX);
+    }
     if(inDense && presence>0) {
       // Each dense station and lane keeps its own parallel plane. Collapse the
       // scatter as a panel becomes readable, but keep the depth separation.
@@ -229,7 +236,7 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     }
     // A single tunnel has one two-column ceiling and floor. The extra pair
     // and the shared compression strips close into the join during merging.
-    const densityScale=presence*THREE.MathUtils.lerp(1,inDense?compressedScale(order):1,modeWeight*(1-restore));
+    const densityScale=l.photoScale*Math.min(1,2/l.photoRows)*presence*THREE.MathUtils.lerp(1,inDense?compressedScale(order):1,modeWeight*(1-restore));
     const ordered=orderedSize(maps?.aspect??1,p.width,p.height);
     const sizeX=THREE.MathUtils.lerp(1,ordered.width/p.width,modeWeight);
     const sizeY=THREE.MathUtils.lerp(1,ordered.height/p.height,modeWeight);
@@ -539,7 +546,10 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
         denseOrigin===null?track.index*l.spacing:finiteRowDepth(track.index,denseOrigin,l);
       return {track,distance:Math.abs(depth-motion.current.progress)};
     });
-    return ordered.sort((a,b)=>a.distance-b.distance).map(item=>item.track);
+    const rows=ordered.sort((a,b)=>a.distance-b.distance).map(item=>item.track);
+    if(l.photoRows<=2)return rows;
+    return rows.flatMap(track=>track.slot%2===0?[track,...Array.from({length:l.photoRows-2},(_,i)=>({...track,photoRow:i+2}))]:[track]);
+
   },[dualVisited,plan,finiteTail,densePlan,denseOrigin,l,motion]);
   const sites=useMemo(()=>denseOrigin===null?[]:anomalySites(denseOrigin,l),[denseOrigin,l]);
   motion.current.openArchiveSpace=anchor=>{
@@ -842,7 +852,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     {sites.map(site=><WallAnomaly key={site.id} site={site} motion={motion} l={l} modeMix={modeMix} views={views}
       origin={denseOrigin} rightProgress={rightProgress} onEnter={enterAnomaly}/>)}
     <PanelBatch complete={allPanelsMounted} preparing={preparing}>{panels.map(track=>
-      <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index}
+      <CaseMesh batch={batch} key={('denseOrder' in track?'dense'+track.denseOrder:'finiteDepth' in track?'finite':track.transfer?'transport':'wall')+':'+track.side+':'+track.slot+':'+track.index+':'+(track.photoRow??-1)}
         track={track} rings={plan.rings} motion={motion} shared={shared} views={views} l={l} modeMix={modeMix}
         rightProgress={rightProgress} denseOrigin={denseOrigin} horizontalPhase={horizontalPhase}
         onOpen={onOpen} onIndex={onIndex}/>)}</PanelBatch></group>

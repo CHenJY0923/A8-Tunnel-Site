@@ -24,3 +24,6 @@
 .compression-tuning-panel p { margin: 0; color: #777; font-size: 11px; }
 .lights-off .compression-tuning-panel { background: #181818; color: #eaeaea; border-color: #484848; }
 .lights-off .compression-tuning-panel p, .lights-off .compression-tuning-panel kbd { color: #aaa; }
+
+.photo-layout-panel button { color: inherit; background: transparent; border: 1px solid currentColor; padding: 4px 8px; cursor: pointer; }
+.photo-layout-panel header button { border: 0; font-size: 18px; padding: 0 4px; }

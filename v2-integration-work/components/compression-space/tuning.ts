@@ -4,12 +4,14 @@ export type Tuning = {
   wallRowGap: number; horizontalColumnGap: number;
   spaceAspect: number; verticalWallSpacing: number; horizontalWallSpacing: number;
   autoSpeed: number;
+  photoScale: number; photoRows: number; ringSpacing: number;
 };
 export const DEFAULT_TUNING: Tuning = {
   layers: 17, farDepth: 55, fov: 80,
   wallRowGap: 0.30, horizontalColumnGap: 0.33,
   spaceAspect: 0.85, verticalWallSpacing: 1.01, horizontalWallSpacing: 1.33,
   autoSpeed: 0.12,
+  photoScale: 1, photoRows: 2, ringSpacing: 1,
 };
 export const TUNING_LIMITS = {
   layers: { min: 8, max: 96, step: 1 },
