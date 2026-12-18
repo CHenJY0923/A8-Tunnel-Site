@@ -9,7 +9,6 @@ import {cachedHomePhoto} from './home-photo-atlas';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
 import {createColorStripTexture} from './fifth-color-palette';
-import {clueTints,clueColorWords} from './fifth-clue-palette';
 import {createColorRibbons} from './fifth-color-ribbons';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
@@ -130,7 +129,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:frameVertex,fragmentShader:frameFragment,
     uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0},
       uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1},
-      uClueLaneIds:{value:clueColorWords.map(word=>tunnelIds.get(word)??-100)},uColorStrips:{value:null},uStripCount:{value:1},uOutlineOpacity:{value:1}},transparent:true,
+      uColorStrips:{value:null},uStripCount:{value:1},uOutlineOpacity:{value:1}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
   const ribbons=useMemo(()=>createColorRibbons(colorFrames,tunnelIds,{
     uSelectedTunnel:material.uniforms.uSelectedTunnel,
@@ -138,13 +137,6 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     uFrontBlend:material.uniforms.uFrontBlend,
   }),[colorFrames,tunnelIds,material]);
   useEffect(()=>()=>{ribbons.geometry.dispose();ribbons.material.dispose();ribbons.texture.dispose();},[ribbons]);
-  const clueSurfaces=useMemo(()=>createColorRibbons([...clue.frames.values()],tunnelIds,{
-    uSelectedTunnel:material.uniforms.uSelectedTunnel,
-    uSelectedLocalDepth:material.uniforms.uSelectedLocalDepth,
-    uFrontBlend:material.uniforms.uFrontBlend,
-  },true),[clue,tunnelIds,material]);
-  useEffect(()=>()=>{clueSurfaces.geometry.dispose();clueSurfaces.material.dispose();clueSurfaces.texture.dispose();},[clueSurfaces]);
-  const clueSurfaceMesh=useRef<THREE.Mesh>(null);
   const ribbonMesh=useRef<THREE.Mesh>(null);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
@@ -267,14 +259,10 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     const surfaceMix=1-THREE.MathUtils.smoothstep(layoutMix.current,0,.23);
     ribbons.material.uniforms.uReveal.value=surfaceMix;
     ribbons.material.depthWrite=surfaceMix>.999;
-    const clueSurfaceMix=THREE.MathUtils.smoothstep(layoutMix.current,.77,1)*(regroup.progress<1?0:1);
-    clueSurfaces.material.uniforms.uReveal.value=clueSurfaceMix;
-    clueSurfaces.material.depthWrite=clueSurfaceMix>.999;
-    if(clueSurfaceMesh.current)clueSurfaceMesh.current.visible=clueSurfaceMix>.001;
-    material.uniforms.uOutlineOpacity.value=(1-surfaceMix)*(1-clueSurfaceMix);
+    material.uniforms.uOutlineOpacity.value=1-surfaceMix;
     if(ribbonMesh.current)ribbonMesh.current.visible=surfaceMix>.001;
-    if(instanced.current)instanced.current.visible=surfaceMix<.999&&clueSurfaceMix<.999;
-    const depths=geometry.getAttribute('archiveDepth'),colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
+    if(instanced.current)instanced.current.visible=surfaceMix<.999;
+    const colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
     // Static slots need no matrix/attribute upload or picking-plane rebuild.
     // Only mode/scale/focus changes and their interpolation change the layout.
     if(moving||wasMoving.current||layoutDirty.current){
@@ -302,9 +290,8 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       const px=size.height/(2*Math.tan(FIFTH_SPACE.fov*Math.PI/360)*Math.max(.1,FIFTH_SPACE.cameraZ-f.position.z));
       const stroke=FRAME_STROKE_PIXELS*(base.channelId==='hue-light'?1:1+.25*(1-mix))*(awakened?1.22:1);
       strokes.setXY(i,Math.min(.2,stroke/(f.width*px)),Math.min(.2,stroke/(f.height*px)));
-      const clueTint=clueTints.get(end.channelId)??base.colorStroke.tint;
-      colors.setXYZ(i,THREE.MathUtils.lerp(base.colorStroke.tint.r,clueTint.r,mix),THREE.MathUtils.lerp(base.colorStroke.tint.g,clueTint.g,mix),THREE.MathUtils.lerp(base.colorStroke.tint.b,clueTint.b,mix));
-      depths.setX(i,THREE.MathUtils.lerp(base.depthFraction,end.depthFraction,mix));
+      const neutral=.08;
+      colors.setXYZ(i,THREE.MathUtils.lerp(base.colorStroke.tint.r,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.g,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.b,neutral,mix));
       f.channelId=mix===1?end.channelId:base.channelId;f.depthIndex=mix===1?end.depthIndex:base.depthIndex;
       f.destination=mix===1?(clue.frames.get(i)?.destination??null):i<colorFrames.length?base.destination:null;
       identities.setXYZ(i,i,tunnelIds.get(f.channelId)!,f.depthIndex);
@@ -316,7 +303,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       instanced.current.count=moving?frames.length:mode==='clue'?clue.visibleCount:colorFrames.length;
       instanced.current.instanceMatrix.needsUpdate=true;
     }
-    depths.needsUpdate=true;colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
+    colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
     picker.update(frames);layoutDirty.current=false;
     }
     if(wasMoving.current&&!moving){onSettled();inputRevision.current=-1;}
@@ -409,7 +396,6 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     <color attach="background" args={['#000']}/>
     {mode==='clue'&&!wasMoving.current&&<ClueRelations layout={clue} focus={focus} archiveId={null}/> }
     <mesh ref={ribbonMesh} visible={false} geometry={ribbons.geometry} material={ribbons.material} frustumCulled={false} raycast={()=>{}} renderOrder={-1}/>
-    <mesh ref={clueSurfaceMesh} visible={false} geometry={clueSurfaces.geometry} material={clueSurfaces.material} frustumCulled={false} raycast={()=>{}} renderOrder={-1}/>
     <instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>
     <mesh ref={expanded} visible={false} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>
   </>;

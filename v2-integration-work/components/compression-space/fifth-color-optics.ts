@@ -1,4 +1,3 @@
-import { clueInkShader } from './fifth-clue-palette';
 import { FIFTH_HOVER } from './fifth-hover-layers';
 
 // The band and its feather are measured in CSS pixels on the projected rectangle.
@@ -84,7 +83,6 @@ varying vec2 vStyle;
 varying vec2 vStroke;
 varying float vTunnel,vLocalDepth;
 varying float vBandWidth;
-${clueInkShader}
 
 void main(){
   float selected=1.0-step(.1,abs(vIndex-uActive));
@@ -94,9 +92,7 @@ void main(){
   float clueCore=(1.0-smoothstep(.65,1.0,clueEdge))*step(0.0,clueEdge);
   float alpha=clueCore*(1.0-vDepth*.15);
   float inkOpacity=vStyle.y;
-  vec4 clue=clueInk(vTint,vUv,vDepth,vTunnel);
-  vec3 color=mix(vTint,clue.rgb,uClueNight)*(1.0+selected*.35);
-  alpha*=mix(1.0,clue.a,uClueNight);
+  vec3 color=mix(vTint,vec3(1.0)-vTint,uClueNight)*(1.0+selected*.6);
 
   if(uColorOptics>0.0){
     vec2 distances=(abs(vUv-.5)-.5)/max(fwidth(vUv)*uPixelRatio,vec2(.00001));
