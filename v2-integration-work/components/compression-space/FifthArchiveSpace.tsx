@@ -523,7 +523,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     </Canvas>}
     {open&&<>
     {arrived&&!framesReady&&<div className="fifth-preview-loading" role="status" aria-label="正在准备五维空间图片">
-      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt=""/></div>
+      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.webp" alt=""/></div>
     </div>}
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}

@@ -29,7 +29,7 @@ if (pathOf(new URL(location.href)) === searchPath) {
 function RouteLoading() {
   return <div className="preview-route-loading" role="status" aria-label="正在加载档案">
     <div className="page-transition-animation">
-      <img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt="" decoding="async" />
+      <img src="/A8-Tunnel-Site/tunnel-loader-sprite.webp" alt="" decoding="async" />
     </div>
   </div>;
 }

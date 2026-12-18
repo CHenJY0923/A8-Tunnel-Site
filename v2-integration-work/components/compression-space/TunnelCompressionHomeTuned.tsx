@@ -316,7 +316,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
         </div>
       </section>
       {visitedFifth&&<Suspense fallback={<div className="tunnel-fifth-loading" role="status" aria-label="正在准备五维空间">
-        <div className="page-transition-animation"><img src={import.meta.env.BASE_URL+'tunnel-loader-sprite.png'} alt=""/></div>
+        <div className="page-transition-animation"><img src={import.meta.env.BASE_URL+'tunnel-loader-sprite.webp'} alt=""/></div>
       </div>}>
         <FifthArchiveSpace items={spaceEntries} archiveEntries={archive.entries} anchor={spaceAnchor} motion={motion} onClose={closeFifth} onCovered={coverTunnel} onNavigate={navigateFromFifth}/>
       </Suspense>}

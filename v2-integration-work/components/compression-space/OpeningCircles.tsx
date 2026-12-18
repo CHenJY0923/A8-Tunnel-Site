@@ -266,7 +266,7 @@ export default function OpeningCircles({ ready, onEnter, onComplete }: {
     aria-label="隧道.zip 展览开屏" data-state={entering ? 'entering' : 'intro'} data-home-ready={ready}
     aria-busy={entering}>
     {entering&&!ready&&<div className="tunnel-opening-loader" role="status" aria-label="正在准备首页隧道">
-      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt="" decoding="async"/></div>
+      <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.webp" alt="" decoding="async"/></div>
     </div>}
     <canvas ref={canvas} aria-hidden="true"/>
     <h1 className="tunnel-opening-title" aria-label="Tunnel.zip">

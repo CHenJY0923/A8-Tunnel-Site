@@ -68,7 +68,7 @@ export default function PageTransition() {
       <div className="page-transition-animation">
         {/* Same GIF frames and timing, decoded once and moved by the compositor. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt="" loading="eager" decoding="async" />
+        <img src="/A8-Tunnel-Site/tunnel-loader-sprite.webp" alt="" loading="eager" decoding="async" />
       </div>
     </div>
   );
