@@ -1,19 +1,24 @@
 import * as THREE from 'three';
 import { FIFTH_HOVER } from './fifth-hover-layers';
 
-// All color-mode styling lives here. Width, glow and soft focus are in CSS pixels.
+// The band and its feather are measured in CSS pixels on the projected rectangle.
 export const FIFTH_COLOR_STYLE = {
-  widthPixels: 1.68,
-  saturation: 1.38,
-  shadowLift: .41,
-  neutralShadowLift: .19,
-  brightness: 1.10,
-  opacity: 1.04,
-  highlightAttenuation: .14,
-  depthFalloff: .17,
-  bloom: { intensity: .20, threshold: .28 },
-  glowRadiusPixels: 2.55,
-  depthOfField: .42,
+  minWidth: 4.8,
+  maxWidth: 9.4,
+  nearWidthScale: .78,
+  depthWidth: .22,
+  insetRatio: .70,
+  apertureLimit: .28,
+  featherPixels: .96,
+  depthFeather: .84,
+  saturation: 1.58,
+  lightnessFloor: .052,
+  lightnessCeiling: .85,
+  lightnessCurve: .75,
+  opacity: .93,
+  shoulderBrightness: .44,
+  crestBrightness: 1.13,
+  depthExposure: .16,
 } as const;
 
 const style = FIFTH_COLOR_STYLE;
@@ -23,8 +28,8 @@ export function colorFrameTint(primary: readonly number[]) {
   const tint = new THREE.Color().setRGB(primary[0], primary[1], primary[2], THREE.SRGBColorSpace);
   const { h, s, l } = tint.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
   const saturation = 1 - Math.pow(1 - s, style.saturation);
-  const lift = THREE.MathUtils.lerp(style.neutralShadowLift, style.shadowLift, THREE.MathUtils.smoothstep(s, .04, .35));
-  return tint.setHSL(h, saturation, l + (1 - l) * lift * (1 - .52 * l), THREE.SRGBColorSpace);
+  const lightness = THREE.MathUtils.lerp(style.lightnessFloor, style.lightnessCeiling, Math.pow(l, style.lightnessCurve));
+  return tint.setHSL(h, saturation, lightness, THREE.SRGBColorSpace);
 }
 
 export const frameVertex = `
@@ -41,22 +46,33 @@ varying vec2 vStyle;
 varying vec2 vStroke;
 varying float vIndex,vDepth;
 varying float vTunnel,vLocalDepth;
+varying float vBandWidth;
 
 void main(){
   mat4 instanceView = modelViewMatrix * instanceMatrix;
   vec3 p = position;
   vec2 clueBorder = position.xy + inset * min(archiveStroke * 2.2, vec2(.5));
-  // These are the same four coplanar strips. The color shader shades their
-  // narrow screen-space footprint on either side of the original rectangle.
+  vBandWidth = 0.0;
   if(uColorOptics > 0.0){
     float project = .5 * uViewportHeight * projectionMatrix[1][1] / max(.10, -instanceView[3].z);
     vec2 axes = vec2(length(instanceView[0].xy), length(instanceView[1].xy));
-    vec2 extent = min(vec2(.49), ${glsl(style.glowRadiusPixels + .16)} / max(vec2(.01), axes * project));
-    float inner = step(.5, dot(inset, inset));
-    vec2 band = position.xy + sign(position.xy) * extent * (1.0 - 2.0 * inner);
-    p.xy = mix(clueBorder, band, uColorOptics);
+    vec2 framePixels = max(vec2(.01), axes * project);
+    float peak=max(max(archiveTint.r,archiveTint.g),archiveTint.b);
+    float low=min(min(archiveTint.r,archiveTint.g),archiveTint.b);
+    float weight=clamp(.64*sqrt(peak)+.36*sqrt(peak-low),0.0,1.0);
+    float width=mix(${glsl(style.minWidth)},${glsl(style.maxWidth)},weight)*mix(${glsl(style.nearWidthScale)},1.0,smoothstep(0.0,.48,archiveDepth))*(1.0+${glsl(style.depthWidth)}*archiveDepth);
+    float shortSide=min(framePixels.x,framePixels.y);
+    vBandWidth=min(width,shortSide*${glsl(style.apertureLimit)});
+    // Miter the four strips on the original plane. Reserve the center even
+    // for the small rectangles at the vanishing point.
+    float margin=min(${glsl(style.featherPixels + style.depthFeather + .55)},shortSide*.14);
+    float inner=step(.5,dot(inset,inset));
+    float outerWidth=vBandWidth*(1.0-${glsl(style.insetRatio)})+margin;
+    float innerWidth=vBandWidth*${glsl(style.insetRatio)}+margin;
+    vec2 band=position.xy+sign(position.xy)*mix(outerWidth,-innerWidth,inner)/framePixels;
+    p.xy=mix(clueBorder,band,uColorOptics);
   } else {
-    p.xy = clueBorder;
+    p.xy=clueBorder;
   }
   vUv=p.xy+.5; vTint=archiveTint; vStyle=archiveStyle; vStroke=archiveStroke;
   vIndex=archiveIdentity.x; vDepth=archiveDepth;
@@ -72,6 +88,7 @@ varying vec2 vUv; varying vec3 vTint; varying float vIndex,vDepth;
 varying vec2 vStyle;
 varying vec2 vStroke;
 varying float vTunnel,vLocalDepth;
+varying float vBandWidth;
 
 void main(){
   float selected=1.0-step(.1,abs(vIndex-uActive));
@@ -83,25 +100,24 @@ void main(){
   vec3 color=mix(vTint,vec3(1.0)-vTint,uClueNight)*(1.0+selected*.6);
 
   if(uColorOptics>0.0){
-    vec2 toRectangle=(abs(vUv-.5)-.5)/max(fwidth(vUv)*uPixelRatio,vec2(.00001));
-    float edgeDistance=abs(length(max(toRectangle,0.0))+min(max(toRectangle.x,toRectangle.y),0.0));
-    float deep=smoothstep(.24,.96,vDepth);
-    float defocus=smoothstep(.16,.66,abs(vDepth-.32))*${glsl(style.depthOfField)};
-    float softness=.47/max(1.0,uPixelRatio)+defocus;
-    float halfWidth=${glsl(style.widthPixels / 2)}*(1.0+selected*.28);
-    float core=1.0-smoothstep(halfWidth-softness,halfWidth+softness,edgeDistance);
+    vec2 distances=(abs(vUv-.5)-.5)/max(fwidth(vUv)*uPixelRatio,vec2(.00001));
+    float distance=max(distances.x,distances.y);
+    float depth=smoothstep(.18,.94,vDepth);
+    float innerWidth=vBandWidth*${glsl(style.insetRatio)};
+    float outerWidth=vBandWidth-innerWidth;
+    float feather=min(${glsl(style.featherPixels)}+${glsl(style.depthFeather)}*depth,max(.37,vBandWidth*.32));
+    float coverage=smoothstep(-innerWidth-feather,-innerWidth+feather,distance)*
+      (1.0-smoothstep(outerWidth-feather,outerWidth+feather,distance));
 
-    float peak=max(max(vTint.r,vTint.g),vTint.b);
-    float bright=smoothstep(${glsl(style.bloom.threshold)},.86,sqrt(peak));
-    float glow=1.0-smoothstep(halfWidth*.45,${glsl(style.glowRadiusPixels)},edgeDistance);
-    float halo=${glsl(style.bloom.intensity)}*bright*glow*glow;
-    float luminance=dot(vTint,vec3(.2126,.7152,.0722));
-    float highlight=1.0-${glsl(style.highlightAttenuation)}*smoothstep(.52,.93,luminance)*mix(.5,1.0,deep);
-    float opticalAlpha=highlight*(core+(1.0-core)*halo)*${glsl(style.opacity)}*(.74+.24*sqrt(peak))*(1.0-${glsl(style.depthFalloff)}*(deep+defocus));
-    alpha=mix(alpha,opticalAlpha,uColorOptics);
-    // Preserve the primary hue when lifting highlights near display white.
-    float gain=min(${glsl(style.brightness)}*(1.0+.12*selected),.975/max(peak,.01));
-    color=mix(color,vTint*gain,uColorOptics);
+    // Keep the pigment uniform along the whole outline. Softness comes from
+    // the cross-section and the overlap of frames with different source colors.
+    float crossBand=clamp((distance+innerWidth)/max(.01,vBandWidth),0.0,1.0);
+    float crest=sin(crossBand*3.141593);
+    float brightness=mix(${glsl(style.shoulderBrightness)},${glsl(style.crestBrightness)},crest);
+    vec3 pigment=vTint*brightness*(1.0-${glsl(style.depthExposure)}*depth);
+    float bandAlpha=coverage*${glsl(style.opacity)}*(.74+.26*crest)*(1.0-.10*depth);
+    alpha=mix(alpha,bandAlpha,uColorOptics);
+    color=mix(color,pigment*(1.0+selected*.15),uColorOptics);
   }
   if(alpha<.001)discard;
   float sameTunnel=1.0-step(.1,abs(vTunnel-uSelectedTunnel));
