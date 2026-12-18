@@ -258,6 +258,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     material.uniforms.uColorOptics.value=1-mix;
     const surfaceMix=1-THREE.MathUtils.smoothstep(layoutMix.current,0,.23);
     ribbons.material.uniforms.uReveal.value=surfaceMix;
+    ribbons.material.depthWrite=surfaceMix>.999;
     material.uniforms.uOutlineOpacity.value=1-surfaceMix;
     if(ribbonMesh.current)ribbonMesh.current.visible=surfaceMix>.001;
     if(instanced.current)instanced.current.visible=surfaceMix<.999;

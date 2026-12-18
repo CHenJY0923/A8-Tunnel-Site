@@ -79,7 +79,9 @@ export function createColorRibbons(frames: ArchiveFrame[], tunnelIds: Map<string
         optics.push(ratio,near.opacity);
       }
       uv.push(0,0,1,0,1,1,0,1);
-      indices.push(base,base+1,base+2,base,base+2,base+3);
+      // Outward winding lets the transparent material paint the farther
+      // interior first, then the nearer face that passes in front of it.
+      indices.push(base,base+2,base+1,base,base+3,base+2);
     }
   }
 
@@ -92,6 +94,6 @@ export function createColorRibbons(frames: ArchiveFrame[], tunnelIds: Map<string
   geometry.setIndex(indices);
   const material=new THREE.ShaderMaterial({vertexShader,fragmentShader,
     uniforms:{...selection,uStrips:{value:texture},uRows:{value:Math.max(1,strips.length)},uReveal:{value:0}},
-    transparent:true,depthWrite:false,depthTest:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
+    transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,forceSinglePass:false,toneMapped:false});
   return {geometry,material,texture};
 }
