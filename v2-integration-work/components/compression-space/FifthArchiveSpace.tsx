@@ -6,7 +6,8 @@ import type {ArchiveDestination} from './archive-destinations';
 import type {Case} from './model-tuned';
 import {cachedFifthPreview,loadFifthPreview,warmFifthPreviews,type FifthPreview} from './fifth-preview-cache';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
-import {frameVertex,frameFragment} from './fifth-color-optics';
+import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
+import {createColorStripTexture} from './fifth-color-palette';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
 import FifthTopNavigation from './FifthTopNavigation';
@@ -86,7 +87,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     // limits alongside the four locations consumed by instanceMatrix.
     const identities=new Float32Array(frames.length*3),depths=new Float32Array(frames.length),styles=new Float32Array(frames.length*2),strokes=new Float32Array(frames.length*2);
     frames.forEach((frame,i)=>{
-      frame.tint.toArray(colors,i*3);styles.set([frame.edgeWidth,frame.opacity],i*2);
+      frame.colorStroke.tint.toArray(colors,i*3);styles.set([frame.colorStroke.width,frame.opacity],i*2);
       const distance=FIFTH_SPACE.cameraZ-frame.position.z;
       const pixelScale=size.height/(2*Math.tan(FIFTH_SPACE.fov*Math.PI/360)*distance);
       const stroke=FRAME_STROKE_PIXELS*(frame.channelId==='hue-light'?1:1.25);
@@ -101,9 +102,12 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     geometry.setAttribute('archiveStroke',new THREE.InstancedBufferAttribute(strokes,2));
     return geometry;
   },[frames,size.height,tunnelIds]);
+  const stripTexture=useMemo(()=>createColorStripTexture(colorFrames.map(frame=>frame.colorStroke)),[colorFrames]);
+  useEffect(()=>()=>stripTexture.dispose(),[stripTexture]);
   const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:frameVertex,fragmentShader:frameFragment,
     uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0},
-      uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1}},transparent:true,
+      uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1},
+      uColorStrips:{value:null},uStripCount:{value:1}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
@@ -186,7 +190,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       assigned:colorFrames.filter(f=>f.destination).length,empty:colorFrames.filter(f=>!f.destination).length,
       slots:colorFrames.filter(f=>f.destination).map(f=>({index:f.index,channel:f.channelId,depth:f.depthIndex,
         archiveId:f.destination!.entry.id,image:f.destination!.entry.image,progress:f.destination!.progress,
-        instanceId:f.destination!.instanceId,color:'#'+f.tint.getHexString()}))});
+        instanceId:f.destination!.instanceId,color:'#'+f.colorStroke.tint.getHexString()}))});
   },[frames,root]);
   useEffect(()=>()=>{geometry.dispose();},[geometry]);
   useEffect(()=>{liveSpace.current=true;return()=>{liveSpace.current=false;material.dispose();imageMaterial.dispose();sourceCache.current.forEach(value=>value.texture.dispose());sourceCache.current.clear();};},[material,imageMaterial]);
@@ -201,6 +205,8 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   useFrame((_,delta)=>{
     const dt=Math.min(.05,delta);
     const state=input.current;
+    material.uniforms.uColorStrips.value=stripTexture;
+    material.uniforms.uStripCount.value=stripTexture.image.height;
     material.uniforms.uViewportHeight.value=size.height;
     material.uniforms.uPixelRatio.value=gl.getPixelRatio();
     if(transit.current.active||preparedFrames.current!==colorFrames){
@@ -264,7 +270,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       const stroke=FRAME_STROKE_PIXELS*(base.channelId==='hue-light'?1:1+.25*(1-mix))*(awakened?1.22:1);
       strokes.setXY(i,Math.min(.2,stroke/(f.width*px)),Math.min(.2,stroke/(f.height*px)));
       const neutral=.08;
-      colors.setXYZ(i,THREE.MathUtils.lerp(base.tint.r,neutral,mix),THREE.MathUtils.lerp(base.tint.g,neutral,mix),THREE.MathUtils.lerp(base.tint.b,neutral,mix));
+      colors.setXYZ(i,THREE.MathUtils.lerp(base.colorStroke.tint.r,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.g,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.b,neutral,mix));
       f.channelId=mix===1?end.channelId:base.channelId;f.depthIndex=mix===1?end.depthIndex:base.depthIndex;
       f.destination=mix===1?(clue.frames.get(i)?.destination??null):i<colorFrames.length?base.destination:null;
       identities.setXYZ(i,i,tunnelIds.get(f.channelId)!,f.depthIndex);
@@ -500,7 +506,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       input.current.inside=true;input.current.revision++;input.current.click=true;
     }}}>
     {open&&<Canvas frameloop={arrived?'demand':'always'} onCreated={state=>{wake.current=()=>state.invalidate();}} camera={{position:[0,0,FIFTH_SPACE.cameraZ],fov:FIFTH_SPACE.fov,near:.1,far:FIFTH_SPACE.far}}
-      dpr={[1,1.25]} gl={{antialias:true,powerPreference:'high-performance'}}>
+      dpr={[1,FIFTH_COLOR_STYLE.maxPixelRatio]} gl={{antialias:true,powerPreference:'high-performance'}}>
       {items&&anchor&&<>
         {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} onCovered={onCovered} onArrived={finishTransit}/>}
         <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} onPreviewsReady={markPreviewsReady} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>

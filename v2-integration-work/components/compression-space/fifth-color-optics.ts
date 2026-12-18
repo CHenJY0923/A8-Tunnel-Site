@@ -2,18 +2,23 @@ import { FIFTH_HOVER } from './fifth-hover-layers';
 
 // The band and its feather are measured in CSS pixels on the projected rectangle.
 export const FIFTH_COLOR_STYLE = {
-  minWidth: 4.8,
-  maxWidth: 9.4,
-  nearWidthScale: .78,
-  depthWidth: .22,
-  insetRatio: .70,
-  apertureLimit: .28,
-  featherPixels: .96,
-  depthFeather: .84,
-  opacity: .93,
-  shoulderBrightness: .44,
-  crestBrightness: 1.13,
-  depthExposure: .16,
+  narrowWidth: [2.50, 5.35],
+  accentWidth: [6.7, 11.2],
+  accentRate: .19,
+  darkWidth: .75,
+  insetRatio: .68,
+  apertureLimit: .25,
+  depthWidth: .16,
+  featherPixels: .42,
+  opacity: .98,
+  depthExposure: .13,
+  unresolvedStrandMix: .30,
+  sourceHue: .38,
+  sourceChroma: .42,
+  sourceContrast: .80,
+  bandTransition: .20,
+  strandShear: .24,
+  maxPixelRatio: 1.75,
 } as const;
 
 const style = FIFTH_COLOR_STYLE;
@@ -44,15 +49,12 @@ void main(){
     float project = .5 * uViewportHeight * projectionMatrix[1][1] / max(.10, -instanceView[3].z);
     vec2 axes = vec2(length(instanceView[0].xy), length(instanceView[1].xy));
     vec2 framePixels = max(vec2(.01), axes * project);
-    float peak=max(max(archiveTint.r,archiveTint.g),archiveTint.b);
-    float low=min(min(archiveTint.r,archiveTint.g),archiveTint.b);
-    float weight=clamp(.64*sqrt(peak)+.36*sqrt(peak-low),0.0,1.0);
-    float width=mix(${glsl(style.minWidth)},${glsl(style.maxWidth)},weight)*mix(${glsl(style.nearWidthScale)},1.0,smoothstep(0.0,.48,archiveDepth))*(1.0+${glsl(style.depthWidth)}*archiveDepth);
+    float width=archiveStyle.x*(1.0+${glsl(style.depthWidth)}*archiveDepth);
     float shortSide=min(framePixels.x,framePixels.y);
     vBandWidth=min(width,shortSide*${glsl(style.apertureLimit)});
     // Miter the four strips on the original plane. Reserve the center even
     // for the small rectangles at the vanishing point.
-    float margin=min(${glsl(style.featherPixels + style.depthFeather + .55)},shortSide*.14);
+    float margin=min(${glsl(style.featherPixels + .64)},shortSide*.14);
     float inner=step(.5,dot(inset,inset));
     float outerWidth=vBandWidth*(1.0-${glsl(style.insetRatio)})+margin;
     float innerWidth=vBandWidth*${glsl(style.insetRatio)}+margin;
@@ -70,7 +72,8 @@ void main(){
 
 export const frameFragment = `
 uniform float uActive,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueNight;
-uniform float uColorOptics,uPixelRatio;
+uniform float uColorOptics,uPixelRatio,uStripCount;
+uniform sampler2D uColorStrips;
 varying vec2 vUv; varying vec3 vTint; varying float vIndex,vDepth;
 varying vec2 vStyle;
 varying vec2 vStroke;
@@ -92,17 +95,22 @@ void main(){
     float depth=smoothstep(.18,.94,vDepth);
     float innerWidth=vBandWidth*${glsl(style.insetRatio)};
     float outerWidth=vBandWidth-innerWidth;
-    float feather=min(${glsl(style.featherPixels)}+${glsl(style.depthFeather)}*depth,max(.37,vBandWidth*.32));
+    float feather=max(${glsl(style.featherPixels)},.58/uPixelRatio);
     float coverage=smoothstep(-innerWidth-feather,-innerWidth+feather,distance)*
       (1.0-smoothstep(outerWidth-feather,outerWidth+feather,distance));
 
-    // Keep the pigment uniform along the whole outline. Softness comes from
-    // the cross-section and the overlap of frames with different palette colors.
-    float crossBand=clamp((distance+innerWidth)/max(.01,vBandWidth),0.0,1.0);
-    float crest=sin(crossBand*3.141593);
-    float brightness=mix(${glsl(style.shoulderBrightness)},${glsl(style.crestBrightness)},crest);
-    vec3 pigment=vTint*brightness*(1.0-${glsl(style.depthExposure)}*depth);
-    float bandAlpha=coverage*${glsl(style.opacity)}*(.74+.26*crest)*(1.0-.10*depth);
+    // Sample the compressed photograph across the border. A shallow diagonal
+    // shear makes strands follow the rectangle through its corners.
+    float crossBand=(distance+innerWidth)/max(.01,vBandWidth);
+    float drift=dot(vUv-.5,vec2(.86,-.54))*${glsl(style.strandShear)};
+    float strand=clamp(crossBand+drift,0.0,1.0);
+    float row=(min(vIndex,uStripCount-1.0)+.5)/uStripCount;
+    vec3 ribbon=texture2D(uColorStrips,vec2(strand,row)).rgb;
+    // Preserve the stable base color of undersampled outlines near the hub.
+    float resolved=smoothstep(1.0,5.5,vBandWidth*uPixelRatio);
+    vec3 pigment=mix(vTint,ribbon,mix(${glsl(style.unresolvedStrandMix)},1.0,resolved));
+    pigment*=(1.0-${glsl(style.depthExposure)}*depth);
+    float bandAlpha=coverage*${glsl(style.opacity)};
     alpha=mix(alpha,bandAlpha,uColorOptics);
     color=mix(color,pigment*(1.0+selected*.15),uColorOptics);
   }

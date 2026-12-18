@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import imageStrips from './fifth-image-strips.json';
+import { FIFTH_COLOR_STYLE as style } from './fifth-color-optics';
 
 type ColorBand = readonly [end: number, color: string];
 
@@ -6,8 +8,8 @@ type ColorBand = readonly [end: number, color: string];
 // Long blocks of color alternate with short accents and near-black intervals.
 const tunnelBands = {
   blue: [
-    [.13, '#253b55'], [.25, '#567d98'], [.30, '#a0c7d7'],
-    [.41, '#1e4157'], [.48, '#0f242b'], [.51, '#eac682'], [.53, '#b67149'],
+    [.14, '#173442'], [.20, '#468cac'], [.34, '#759aa9'],
+    [.46, '#122631'], [.49, '#ef642d'], [.55, '#ead6a9'],
     [.60, '#bb496e'], [.71, '#554870'], [.81, '#283346'],
     [.91, '#456f79'], [1, '#0d1b21'],
   ],
@@ -30,22 +32,19 @@ const tunnelBands = {
     [.90, '#4f3451'], [1, '#0f242a'],
   ],
   yellow: [
-    [.12, '#b86c38'], [.19, '#eea343'], [.23, '#f6ca75'], [.28, '#ffe9b0'],
-    [.34, '#d88342'], [.45, '#563e2e'], [.52, '#2e222c'],
-    [.60, '#a14f69'], [.66, '#6c668c'], [.76, '#44687e'],
-    [.85, '#2b484e'], [.92, '#f3c56d'], [1, '#745130'],
+    [.09, '#633a24'], [.18, '#bd6331'], [.27, '#f58c30'], [.31, '#b88364'],
+    [.37, '#192d38'], [.48, '#f6dda9'], [.62, '#422b23'],
+    [.67, '#f8c849'], [.71, '#6f9eaa'], [.88, '#b38265'], [1, '#e25a36'],
   ],
   purple: [
-    [.10, '#38243c'], [.21, '#742b60'], [.28, '#e04788'], [.31, '#f4659a'],
-    [.38, '#f89499'], [.46, '#8e374d'], [.55, '#2b203a'],
-    [.65, '#29486c'], [.72, '#799db4'], [.78, '#edbb87'],
-    [.89, '#bf635b'], [1, '#42263e'],
+    [.04, '#e23e81'], [.12, '#281b30'], [.28, '#62578f'], [.32, '#946780'],
+    [.35, '#efd3b0'], [.44, '#372131'], [.63, '#dd3f82'],
+    [.69, '#e87451'], [.75, '#192e3c'], [.83, '#55768f'], [1, '#80334f'],
   ],
   green: [
-    [.16, '#182f29'], [.27, '#435e47'], [.36, '#7c8254'],
-    [.42, '#dcbb62'], [.46, '#f4d895'], [.54, '#b56b42'],
-    [.64, '#273332'], [.76, '#355e69'], [.81, '#8ab2ba'],
-    [.87, '#793952'], [1, '#301e37'],
+    [.19, '#677d64'], [.308, '#122928'], [.39, '#26594e'],
+    [.42, '#f1c757'], [.47, '#729fac'], [.61, '#34594d'],
+    [.76, '#142825'], [.85, '#dec99c'], [.90, '#655069'], [1, '#245446'],
   ],
   dark: [
     [.17, '#392936'], [.31, '#7d566c'], [.41, '#be867f'],
@@ -56,19 +55,91 @@ const tunnelBands = {
 
 export type ColorTunnelFamily = keyof typeof tunnelBands;
 
-export function colorFrameTint(family: ColorTunnelFamily, depth: number, thumbnailValue: number) {
+export type PhotoColorProfile = {
+  primary: number[];
+  hue: number;
+  value: number;
+  family: ColorTunnelFamily;
+  palette: { rgb: number[]; area: number }[];
+};
+
+export type ColorStroke = { tint: THREE.Color; width: number; samples: Uint8Array };
+
+// Each packed row is 24 RGB samples from diagonal slices of the bundled WebP preview.
+const sampleCount = imageStrips.samples;
+const strips: Record<string, string> = imageStrips.strips;
+const families = Object.keys(tunnelBands) as ColorTunnelFamily[];
+const srgb = THREE.SRGBColorSpace;
+const photoColor = (rgb: readonly number[]) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], srgb);
+const hsl = (color: THREE.Color) => color.getHSL({ h: 0, s: 0, l: 0 }, srgb);
+
+function frameVariation(family: ColorTunnelFamily, index: number) {
+  const seed = Math.imul(families.indexOf(family) + 1, 0x9e3779b1) ^ index;
+  const mixed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
+  return ((mixed ^ (mixed >>> 16)) >>> 0) / 0x100000000;
+}
+
+export function colorFrameStroke(family: ColorTunnelFamily, depth: number, localIndex: number,
+  entryId: string, thumbnail: PhotoColorProfile): ColorStroke {
   const bands = tunnelBands[family];
   const index = bands.findIndex(([end]) => depth <= end);
   const [end, color] = bands[index];
-  const tint = new THREE.Color(color);
+  const anchor = new THREE.Color(color);
+  const start = bands[index - 1]?.[0] ?? 0;
   const next = bands[index + 1];
-
   if (next) {
-    const start = bands[index - 1]?.[0] ?? 0;
-    const transition = THREE.MathUtils.smoothstep(depth, start + (end - start) * .75, end);
-    tint.lerp(new THREE.Color(next[1]), transition);
+    const amount = THREE.MathUtils.smoothstep(depth, start + (end - start) * (1 - style.bandTransition), end);
+    anchor.lerp(new THREE.Color(next[1]), amount);
   }
 
-  // Preserve a small tonal variation between thumbnails sharing a color band.
-  return tint.multiplyScalar(THREE.MathUtils.lerp(.80, 1.06, thumbnailValue));
+  const reference = hsl(anchor);
+  const primary = hsl(photoColor(thumbnail.primary));
+  const swatches = thumbnail.palette.slice(0, 12).map(entry => hsl(photoColor(entry.rgb)));
+  const secondary = swatches[1] ?? primary;
+  const shadow = Math.min(primary.l, ...swatches.map(swatch => swatch.l));
+  const highlight = Math.max(primary.l, ...swatches.map(swatch => swatch.l));
+  const tonalCenter = (shadow + highlight) * .5;
+  const tonalRange = Math.max(.24, highlight - shadow);
+  const packed = strips[entryId] ? atob(strips[entryId]) : null;
+  const pixels = new Uint8Array(sampleCount * 4);
+  const average = new THREE.Color(0, 0, 0);
+  const sample = new THREE.Color();
+  const value = { r: 0, g: 0, b: 0 };
+
+  for (let i = 0; i < sampleCount; i++) {
+    const offset = i * 3;
+    const swatch = packed
+      ? hsl(sample.setRGB(packed.charCodeAt(offset) / 255, packed.charCodeAt(offset + 1) / 255, packed.charCodeAt(offset + 2) / 255, srgb))
+      : primary;
+    const sourceHue = swatch.s > .10 ? swatch.h : secondary.h;
+    const hueDelta = THREE.MathUtils.euclideanModulo(sourceHue - reference.h + .5, 1) - .5;
+    const hue = reference.h + hueDelta * style.sourceHue * Math.max(swatch.s, secondary.s * .5);
+    const saturation = THREE.MathUtils.lerp(reference.s, Math.max(swatch.s, primary.s * .6), style.sourceChroma);
+    const tone = THREE.MathUtils.clamp((swatch.l - tonalCenter) / tonalRange, -.55, .55) * style.sourceContrast;
+    const lightness = THREE.MathUtils.clamp(reference.l + tone * Math.min(reference.l, 1 - reference.l), .018, .94);
+    sample.setHSL(hue, saturation, lightness, srgb);
+    average.add(sample);
+    sample.getRGB(value, srgb);
+    pixels.set([Math.round(value.r * 255), Math.round(value.g * 255), Math.round(value.b * 255), 255], i * 4);
+  }
+
+  const variation = frameVariation(family, localIndex);
+  const accent = style.accentRate * (.55 + reference.l + secondary.s * .3);
+  const widthRange = variation < accent ? style.accentWidth : style.narrowWidth;
+  const width = THREE.MathUtils.lerp(widthRange[0], widthRange[1], frameVariation(family, localIndex + 773))
+    * THREE.MathUtils.lerp(style.darkWidth, 1, THREE.MathUtils.smoothstep(reference.l, .08, .46));
+
+  return { tint: average.multiplyScalar(1 / sampleCount), width, samples: pixels };
+}
+
+export function createColorStripTexture(strokes: readonly ColorStroke[]) {
+  const rows = Math.max(1, strokes.length);
+  const pixels = new Uint8Array(sampleCount * rows * 4);
+  strokes.forEach((stroke, index) => pixels.set(stroke.samples, index * sampleCount * 4));
+  const texture = new THREE.DataTexture(pixels, sampleCount, rows);
+  texture.colorSpace = srgb;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
