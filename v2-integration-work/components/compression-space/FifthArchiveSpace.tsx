@@ -138,6 +138,13 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     uFrontBlend:material.uniforms.uFrontBlend,
   }),[colorFrames,tunnelIds,material]);
   useEffect(()=>()=>{ribbons.geometry.dispose();ribbons.material.dispose();ribbons.texture.dispose();},[ribbons]);
+  const clueSurfaces=useMemo(()=>createColorRibbons([...clue.frames.values()],tunnelIds,{
+    uSelectedTunnel:material.uniforms.uSelectedTunnel,
+    uSelectedLocalDepth:material.uniforms.uSelectedLocalDepth,
+    uFrontBlend:material.uniforms.uFrontBlend,
+  },true),[clue,tunnelIds,material]);
+  useEffect(()=>()=>{clueSurfaces.geometry.dispose();clueSurfaces.material.dispose();clueSurfaces.texture.dispose();},[clueSurfaces]);
+  const clueSurfaceMesh=useRef<THREE.Mesh>(null);
   const ribbonMesh=useRef<THREE.Mesh>(null);
   // Transparent queue + last renderOrder guarantees this pass runs after ALL
   // frame instances. NoBlending writes opaque RGB over every foreground stroke
@@ -260,9 +267,13 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     const surfaceMix=1-THREE.MathUtils.smoothstep(layoutMix.current,0,.23);
     ribbons.material.uniforms.uReveal.value=surfaceMix;
     ribbons.material.depthWrite=surfaceMix>.999;
-    material.uniforms.uOutlineOpacity.value=1-surfaceMix;
+    const clueSurfaceMix=THREE.MathUtils.smoothstep(layoutMix.current,.77,1)*(regroup.progress<1?0:1);
+    clueSurfaces.material.uniforms.uReveal.value=clueSurfaceMix;
+    clueSurfaces.material.depthWrite=clueSurfaceMix>.999;
+    if(clueSurfaceMesh.current)clueSurfaceMesh.current.visible=clueSurfaceMix>.001;
+    material.uniforms.uOutlineOpacity.value=(1-surfaceMix)*(1-clueSurfaceMix);
     if(ribbonMesh.current)ribbonMesh.current.visible=surfaceMix>.001;
-    if(instanced.current)instanced.current.visible=surfaceMix<.999;
+    if(instanced.current)instanced.current.visible=surfaceMix<.999&&clueSurfaceMix<.999;
     const depths=geometry.getAttribute('archiveDepth'),colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
     // Static slots need no matrix/attribute upload or picking-plane rebuild.
     // Only mode/scale/focus changes and their interpolation change the layout.
@@ -398,6 +409,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     <color attach="background" args={['#000']}/>
     {mode==='clue'&&!wasMoving.current&&<ClueRelations layout={clue} focus={focus} archiveId={null}/> }
     <mesh ref={ribbonMesh} visible={false} geometry={ribbons.geometry} material={ribbons.material} frustumCulled={false} raycast={()=>{}} renderOrder={-1}/>
+    <mesh ref={clueSurfaceMesh} visible={false} geometry={clueSurfaces.geometry} material={clueSurfaces.material} frustumCulled={false} raycast={()=>{}} renderOrder={-1}/>
     <instancedMesh ref={instanced} args={[geometry,material,frames.length]} frustumCulled={false} raycast={()=>{}}/>
     <mesh ref={expanded} visible={false} material={imageMaterial} renderOrder={1000}><planeGeometry args={[1,1]}/></mesh>
   </>;

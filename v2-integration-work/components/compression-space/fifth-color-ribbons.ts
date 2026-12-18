@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {FIFTH_SPACE,type ArchiveFrame} from './fifth-layout';
 import {createColorStripTexture} from './fifth-color-palette';
 import {FIFTH_COLOR_STYLE} from './fifth-color-optics';
+import {clueInkShader,clueColorWords} from './fifth-clue-palette';
 import {FIFTH_HOVER} from './fifth-hover-layers';
 
 const vertexShader=`
@@ -20,15 +21,26 @@ void main(){
 
 const fragmentShader=`
 uniform sampler2D uStrips;
-uniform float uRows,uReveal,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend;
+uniform float uRows,uReveal,uSelectedTunnel,uSelectedLocalDepth,uFrontBlend,uClueSurface;
 varying vec2 vStrip;
 varying vec3 vLane;
 varying vec2 vOptics;
 
+${clueInkShader}
 void main(){
   // Convert the perspective-interpolated position back to the original
   // projected depth interval, including while the camera moves.
   float depth=clamp(vStrip.y/mix(vOptics.x,1.0,vStrip.y),0.0,1.0);
+  if(uClueSurface>.5){
+    vec4 shade=clueInk(vec3(0.0),vStrip,depth,vLane.z);
+    float light=mix(.74,1.04,clamp(vStrip.x,0.0,1.0));
+    float sameLane=1.0-step(.1,abs(vLane.z-uSelectedTunnel));
+    float forward=1.0-step(uSelectedLocalDepth,depth*(vLane.y-1.0)+.5);
+    float fade=mix(1.0,${FIFTH_HOVER.frontOpacity.toFixed(3)},sameLane*forward*uFrontBlend);
+    gl_FragColor=vec4(shade.rgb*light,fade*uReveal);
+    #include <colorspace_fragment>
+    return;
+  }
   float slot=depth*(vLane.y-1.0);
   float lower=floor(slot);
   float upper=min(lower+1.0,vLane.y-1.0);
@@ -50,7 +62,7 @@ void main(){
 `;
 
 export function createColorRibbons(frames: ArchiveFrame[], tunnelIds: Map<string,number>,
-  selection: Pick<THREE.ShaderMaterial['uniforms'],'uSelectedTunnel'|'uSelectedLocalDepth'|'uFrontBlend'>) {
+  selection: Pick<THREE.ShaderMaterial['uniforms'],'uSelectedTunnel'|'uSelectedLocalDepth'|'uFrontBlend'>, clue=false) {
   const lanes=new Map<string,ArchiveFrame[]>();
   for(const frame of frames){
     const lane=lanes.get(frame.channelId);
@@ -93,7 +105,7 @@ export function createColorRibbons(frames: ArchiveFrame[], tunnelIds: Map<string
   geometry.setAttribute('optics',new THREE.Float32BufferAttribute(optics,2));
   geometry.setIndex(indices);
   const material=new THREE.ShaderMaterial({vertexShader,fragmentShader,
-    uniforms:{...selection,uStrips:{value:texture},uRows:{value:Math.max(1,strips.length)},uReveal:{value:0}},
+    uniforms:{...selection,uStrips:{value:texture},uRows:{value:Math.max(1,strips.length)},uReveal:{value:0},uClueSurface:{value:clue?1:0},uClueLaneIds:{value:clueColorWords.map(word=>tunnelIds.get(word)??-100)}},
     transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,forceSinglePass:false,toneMapped:false});
   return {geometry,material,texture};
 }
