@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Grid, Search } from 'lucide-react';
 import TunnelToolbar from './TunnelToolbar';
@@ -14,7 +14,7 @@ import TunnelMiniMap from './TunnelMiniMap';
 import {layout} from './model-tuned';
 import {anomalySites} from './anomaly-sites';
 import {readTunnelReturn,saveTunnelReturn,clearTunnelReturn} from './tunnel-return';
-import FifthArchiveSpace from './FifthArchiveSpace';
+import {preloadColorPack} from './fifth-preview-cache';
 import type {ArchiveDestination} from './archive-destinations';
 import type {PortalAnchor} from './time-tunnel';
 import {DEFAULT_SINGLE_TUNING,type SingleTuning} from './single-tuning';
@@ -28,6 +28,9 @@ import OpeningCircles from './OpeningCircles';
 import {entranceProgress} from './world-anchors';
 import {scrollThroughTunnel} from './tunnel-exit';
 import {setTunnelNight,useTunnelNight} from '../tunnel-theme';
+
+const loadFifthSpace=()=>import('./FifthArchiveSpace');
+const FifthArchiveSpace=lazy(loadFifthSpace);
 
 export default function TunnelCompressionHome({archive,skipOpening=false,preparing=false,routeActive=true}:{archive:Archive;skipOpening?:boolean;preparing?:boolean;routeActive?:boolean}) {
   // Prepare behind the opening, but never block entry on network/GPU readiness.
@@ -140,8 +143,18 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
     for(const surface of surfaces)if(surface)surface.inert=!!spaceEntries;
     return()=>{for(const surface of surfaces)if(surface)surface.inert=false;};
   },[spaceEntries]);
+  const [visitedFifth,setVisitedFifth]=useState(false);
+  useEffect(()=>{
+    if(opening||!routeActive||visitedFifth)return;
+    const timer=window.setTimeout(()=>{
+      void loadFifthSpace().catch(()=>{});
+      void preloadColorPack();
+    },300);
+    return()=>window.clearTimeout(timer);
+  },[opening,routeActive,visitedFifth]);
   const enterFifth=useCallback((items:ArchiveDestination[],anchor:PortalAnchor)=>{
     if(motion.current.spaceOpen)return;
+    setVisitedFifth(true);
     setTunnelCovered(!!anchor.direct);
     motion.current.paused=true;motion.current.spaceOpen=true;
     motion.current.entryFlight=anchor.direct?undefined:{progress:0,direction:anchor.approach?.direction??[0,0,-1],distance:anchor.approach?.distance??1};
@@ -302,7 +315,11 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
           {archive.entries.map(entry=><button key={entry.id} onClick={()=>open(entry,window.innerWidth/2,window.innerHeight/2)}>{entry.title}</button>)}
         </div>
       </section>
-      <FifthArchiveSpace items={spaceEntries} archiveEntries={archive.entries} anchor={spaceAnchor} motion={motion} onClose={closeFifth} onCovered={coverTunnel} onNavigate={navigateFromFifth}/>
+      {visitedFifth&&<Suspense fallback={<div className="tunnel-fifth-loading" role="status" aria-label="正在准备五维空间">
+        <div className="page-transition-animation"><img src={import.meta.env.BASE_URL+'tunnel-loader-sprite.png'} alt=""/></div>
+      </div>}>
+        <FifthArchiveSpace items={spaceEntries} archiveEntries={archive.entries} anchor={spaceAnchor} motion={motion} onClose={closeFifth} onCovered={coverTunnel} onNavigate={navigateFromFifth}/>
+      </Suspense>}
       {indexStart&&indexPhase!=='closed'&&<ArchiveIndexWall phase={indexPhase}
         clicked={indexStart.entry} anchor={{...indexStart.anchor,y:indexStart.anchor.y+(pane.current?.getBoundingClientRect().top??0)}} archive={archive}
         detailOpen={!!selected} onExpanded={indexExpanded} onClosed={indexClosed}

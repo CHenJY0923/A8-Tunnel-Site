@@ -1,6 +1,5 @@
 import {startTransition,lazy,Suspense,useState,useEffect,useCallback} from 'react';
 import {preloadHomePhotos} from '../components/compression-space/home-photo-atlas';
-import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import OpeningCircles from '../components/compression-space/OpeningCircles';
 import {readTunnelReturn} from '../components/compression-space/tunnel-return';
 
@@ -21,14 +20,12 @@ export default function OpeningHome({archive,routeActive=true,enterTunnel=false}
    delete document.documentElement.dataset.pageTransition;
    let live = true;
    let frame = 0;
-   const entrance = archive.entries.filter(entry => entry.category === 'E1');
-   const photos = preloadHomePhotos().catch(() => {});
-   void warmFifthPreviews(entrance, 8);
-   void Promise.all([loadHome(), photos]).then(() => {
+   void preloadHomePhotos().catch(() => {});
+   void loadHome().then(() => {
      if (live) frame = requestAnimationFrame(() => startTransition(() => setLoadScene(true)));
    }).catch(() => {});
    return () => { live = false; cancelAnimationFrame(frame); };
- }, [archive, resuming]);
+ }, [resuming]);
 
  const [opening, setOpening] = useState(!resuming);
  const [ready, setReady] = useState(false);

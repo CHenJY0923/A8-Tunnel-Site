@@ -1,0 +1,11 @@
+import{d as a}from"./ArchiveDetailContent-B0RHYDWS.js";import{r}from"./index-BmnGSVXE.js";/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const y=a("Moon",[["path",{d:"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z",key:"a7tn18"}]]);/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const p=a("Sun",[["circle",{cx:"12",cy:"12",r:"4",key:"4exip2"}],["path",{d:"M12 2v2",key:"tus03m"}],["path",{d:"M12 20v2",key:"1lh1kg"}],["path",{d:"m4.93 4.93 1.41 1.41",key:"149t6j"}],["path",{d:"m17.66 17.66 1.41 1.41",key:"ptbguv"}],["path",{d:"M2 12h2",key:"1t8f8n"}],["path",{d:"M20 12h2",key:"1q8mjw"}],["path",{d:"m6.34 17.66-1.41 1.41",key:"1m8zz5"}],["path",{d:"m19.07 4.93-1.41 1.41",key:"1shlcs"}]]),c="tunnel-search-theme",o=new Set;let n;function s(t){if(n===void 0)try{const e=localStorage.getItem(c);(e==="day"||e==="night")&&(n=e==="night")}catch{}return n??t}function h(t){return o.add(t),()=>{o.delete(t)}}function i(t){if(n!==t){n=t;try{localStorage.setItem(c,t?"night":"day")}catch{}for(const e of o)e()}}function f(t){const e=r.useSyncExternalStore(h,()=>s(t),()=>t);return r.useEffect(()=>{n===void 0&&i(e)},[e]),e}export{y as M,p as S,i as s,f as u};

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type {ArchiveDestination} from './archive-destinations';
 import type {Case} from './model-tuned';
 import {cachedFifthPreview,loadFifthPreview,warmFifthPreviews,type FifthPreview} from './fifth-preview-cache';
+import {cachedHomePhoto} from './home-photo-atlas';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
 import {createColorStripTexture} from './fifth-color-palette';
@@ -24,6 +25,26 @@ import {ArchiveDetailCard} from './ArchiveChrome';
 export {FIFTH_HOVER} from './fifth-hover-layers';
 const FRAME_STROKE_PIXELS=1;
 
+type DraftPreview={src:string;image:HTMLCanvasElement;aspect:number};
+type FramePreview=FifthPreview|DraftPreview;
+const draftPreviews=new Map<string,DraftPreview>();
+function draftPreview(entry:Case) {
+  const key=entry.id+'|'+entry.image;
+  const cached=draftPreviews.get(key);
+  if(cached)return cached;
+  const photo=cachedHomePhoto(entry.id);
+  if(!photo)return null;
+  const image=document.createElement('canvas');
+  image.width=photo.width;image.height=photo.height;
+  const ctx=image.getContext('2d');
+  if(!ctx)return null;
+  ctx.drawImage(photo.image,photo.x,photo.y,photo.width,photo.height,0,0,image.width,image.height);
+  const preview={image,aspect:image.width/image.height,src:image.toDataURL('image/webp',.82)};
+  draftPreviews.set(key,preview);
+  if(draftPreviews.size>40)draftPreviews.delete(draftPreviews.keys().next().value!);
+  return preview;
+}
+
 type Input={x:number;y:number;inside:boolean;revision:number;manual:number|null;click:boolean;keyboard:boolean;zoom:number};
 const filledImageFragment=`
 uniform sampler2D uImage;uniform vec2 uCover;varying vec2 vUv;
@@ -34,10 +55,10 @@ void main(){
 }`;
 const imageVertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
 
-const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,onPreviewsReady,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
+const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,detailOpen,mode,focus,onLayout,onSettled,onFramesReady,clueScale,clueNight}:{items:ArchiveDestination[];input:MutableRefObject<Input>;
   onInspect:(item:ArchiveDestination)=>void;detailOpen:boolean;
   clueNight:boolean;
-  clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;onPreviewsReady:()=>void;
+  clueScale:ClueScale;mode:'color'|'clue';focus:string|null;onLayout:(value:ReturnType<typeof clueLayout>)=>void;onSettled:()=>void;onFramesReady:()=>void;
   transit:MutableRefObject<TransitState>;
   root:MutableRefObject<HTMLDivElement|null>;onActive:(frame:ArchiveFrame|null)=>void}){
   const {camera,size,gl,scene,invalidate}=useThree();
@@ -125,10 +146,11 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     instanced.current.instanceMatrix.needsUpdate=true;
     current.current=null;manual.current=null;inputRevision.current=-1;onActive(null);
   },[frames,geometry]);
-  const prepareImage=useCallback((key:string,preview:FifthPreview)=>{
+  const prepareImage=useCallback((key:string,preview:FramePreview)=>{
     const cached=sourceCache.current.get(key);
-    if(cached)return cached;
-    const texture=new THREE.Texture(preview.image);
+    if(cached?.src===preview.src)return cached;
+    const texture=cached?.texture??new THREE.Texture();
+    texture.image=preview.image;
     texture.needsUpdate=true;
     texture.colorSpace=THREE.SRGBColorSpace;
     texture.minFilter=THREE.LinearFilter;
@@ -141,37 +163,19 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   useEffect(()=>{
     const entries=[...new Map(colorFrames.filter(f=>f.destination).sort((a,b)=>a.depthIndex-b.depthIndex)
       .map(f=>[f.destination!.entry.id,f.destination!.entry])).values()];
-    let live=true;
-    const ready=()=>{
-      if(!live)return;
-      preparedFrames.current=colorFrames;
-      onPreviewsReady();
-      invalidate();
-    };
-    if(entries.every(entry=>cachedFifthPreview(entry)))ready();
-    else void warmFifthPreviews(entries,24).then(ready);
-    let frame=0;
-    const upload=()=>{
-      const start=performance.now();
-      for(const entry of entries){
-        if(sourceCache.current.has(entry.image))continue;
-        const preview=cachedFifthPreview(entry);
-        if(preview)prepareImage(entry.image,preview);
-        if(performance.now()-start>3)break;
-      }
-      if(sourceCache.current.size<entries.length && (transit.current.active || entries.some(entry=>!sourceCache.current.has(entry.image)&&cachedFifthPreview(entry))))frame=requestAnimationFrame(upload);
-    };
-    frame=requestAnimationFrame(upload);
-    return()=>{live=false;cancelAnimationFrame(frame);};
-  },[colorFrames,prepareImage,transit,invalidate,onPreviewsReady]);
+    // Layout and strip texture are already available. Image decoding can
+    // continue behind the interactive outlines and on-demand hover previews.
+    preparedFrames.current=colorFrames;
+    onFramesReady();
+    invalidate();
+    void warmFifthPreviews(entries,8);
+  },[colorFrames,invalidate,onFramesReady]);
   const getImage=(entry:Case)=>{
-    const prepared=sourceCache.current.get(entry.image);
-    if(prepared)return prepared;
-    const cached=cachedFifthPreview(entry);
-    if(cached)return prepareImage(entry.image,cached);
     const key=entry.image;
-    if(unavailableImages.current.has(key))return null;
-    if(!pendingImages.current.has(key)){
+    const prepared=sourceCache.current.get(key);
+    const cached=cachedFifthPreview(entry);
+    if(cached)return prepareImage(key,cached);
+    if(!pendingImages.current.has(key)&&!unavailableImages.current.has(key)){
       pendingImages.current.add(key);
       loadFifthPreview(entry).then(resource=>{
         if(!liveSpace.current)return;
@@ -183,7 +187,9 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
         if(liveSpace.current)invalidate();
       });
     }
-    return null;
+    if(prepared)return prepared;
+    const draft=draftPreview(entry);
+    return draft?prepareImage(key,draft):null;
   };
   useEffect(()=>{
     if(root.current)root.current.dataset.colorAssignment=JSON.stringify({
@@ -403,16 +409,19 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     return()=>clearTimeout(timer);
   },[detail,detailPhase]);
   useEffect(()=>{if(!items)setDetail(null);},[items]);
-  const [preview,setPreview]=useState<{destination:ArchiveDestination;resource:FifthPreview}|null>(null);
+  const [preview,setPreview]=useState<{destination:ArchiveDestination;resource:FramePreview}|null>(null);
   const requestedPreview=useRef<string|null>(null);
   const showArchivePreview=useCallback((destination:ArchiveDestination|null)=>{
     requestedPreview.current=destination?.entry.id??null;
     if(!destination)return; // Keep the last complete preview on pointer leave.
-    const show=(resource:FifthPreview)=>{
+    const show=(resource:FramePreview)=>{
       if(requestedPreview.current===destination.entry.id)setPreview({destination,resource});
     };
     const cached=cachedFifthPreview(destination.entry);
-    if(cached)show(cached);else loadFifthPreview(destination.entry).then(show).catch(()=>{});
+    if(cached){show(cached);return;}
+    const draft=draftPreview(destination.entry);
+    if(draft)show(draft);
+    loadFifthPreview(destination.entry).then(show).catch(()=>{});
   },[]);
   const showPreview=useCallback((frame:ArchiveFrame|null)=>{
     showArchivePreview(frame?.destination??null);
@@ -433,9 +442,9 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
   const [clueData,setClueData]=useState<ReturnType<typeof clueLayout>|null>(null);
   const [pinned,setPinned]=useState<string|null>(null),[keywordHover,setKeywordHover]=useState<string|null>(null);
   const settled=useCallback(()=>setReordering(false),[]);
-  const [arrived,setArrived]=useState(false);
-  const [previewsReady,setPreviewsReady]=useState(false);
-  const markPreviewsReady=useCallback(()=>setPreviewsReady(true),[]);
+  const [arrived,setArrived]=useState(!!anchor?.direct);
+  const [framesReady,setFramesReady]=useState(false);
+  const markFramesReady=useCallback(()=>setFramesReady(true),[]);
   useLayoutEffect(()=>{root.current?.scrollTo({top:0,behavior:'auto'});},[mode,items]);
   const [previewSettingsOpen,setPreviewSettingsOpen]=useState(false);
   const settingsOpen=useRef(false);settingsOpen.current=previewSettingsOpen;
@@ -444,14 +453,14 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       return saved!==null&&Number.isFinite(n)?Math.max(.4,Math.min(2,n)):1;}catch{return 1;}
   });
   useEffect(()=>{try{localStorage.setItem('fifth-preview-scale-v1',String(previewScale));}catch{}},[previewScale]);
-  const transit=useRef<TransitState>({active:true,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE});
+  const transit=useRef<TransitState>({active:!anchor?.direct,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE});
   const open=!!items&&!!anchor;
   const previousItems=useRef(items);
   if(previousItems.current!==items){
     previousItems.current=items;
     transit.current={active:!anchor?.direct,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE};
     input.current={x:0,y:0,inside:false,revision:0,manual:null,click:false,keyboard:false,zoom:0};
-    setArrived(!!anchor?.direct);setPreviewsReady(false);
+    setArrived(!!anchor?.direct);setFramesReady(false);
     if(preview)setPreview(null);requestedPreview.current=null;
     if(previewSettingsOpen)setPreviewSettingsOpen(false);
   }
@@ -509,18 +518,18 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       dpr={[1,FIFTH_COLOR_STYLE.maxPixelRatio]} gl={{antialias:true,powerPreference:'high-performance'}}>
       {items&&anchor&&<>
         {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} onCovered={onCovered} onArrived={finishTransit}/>}
-        <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} onPreviewsReady={markPreviewsReady} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
+        <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} onFramesReady={markFramesReady} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
       </>}
     </Canvas>}
     {open&&<>
-    {arrived&&!previewsReady&&<div className="fifth-preview-loading" role="status" aria-label="正在准备五维空间图片">
+    {arrived&&!framesReady&&<div className="fifth-preview-loading" role="status" aria-label="正在准备五维空间图片">
       <div className="page-transition-animation"><img src="/A8-Tunnel-Site/tunnel-loader-sprite.png" alt=""/></div>
     </div>}
     <FifthTopNavigation
       scaleControls={mode==='clue'&&<ClueScaleController scale={clueScale} disabled={!arrived||reordering}
       onInteract={leaveScene}
       onChange={value=>{if(value!==clueScale){setReordering(true);setPinned(null);setKeywordHover(null);setUnresolvedOpen(false);setClueScale(value);}}}/>}
-      mode={mode} busy={reordering} arrived={arrived&&previewsReady}
+      mode={mode} busy={reordering} arrived={arrived&&framesReady}
       settingsOpen={previewSettingsOpen} onSettings={()=>setPreviewSettingsOpen(value=>!value)} onBack={onClose}
       onInteract={leaveScene}
       onMode={value=>{if(mode!==value){setReordering(true);setPinned(null);setKeywordHover(null);setMode(value);setPreviewSettingsOpen(false);}}}
@@ -575,7 +584,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       aria-label={preview?'档案预览：'+preview.destination.entry.title:'HOVER TO PREVIEW'}>
       {preview?<>
         <img src={preview.resource.src} alt={preview.destination.entry.title} decoding="async"
-          width={preview.resource.image.naturalWidth} height={preview.resource.image.naturalHeight}/>
+          width={preview.resource.image.width} height={preview.resource.image.height}/>
         <span className="fifth-preview-caption"><span>{preview.destination.entry.id}</span>{preview.destination.entry.title}</span>
       </>:<span className="fifth-preview-empty">HOVER TO PREVIEW</span>}
     </div>

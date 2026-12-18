@@ -71,6 +71,8 @@ const strips: Record<string, string> = imageStrips.strips;
 const families = Object.keys(tunnelBands) as ColorTunnelFamily[];
 const srgb = THREE.SRGBColorSpace;
 const photoColor = (rgb: readonly number[]) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], srgb);
+const emphasisHues = [.036, .13, .55, .60, .76, .93];
+const hueDifference = (from: number, to: number) => THREE.MathUtils.euclideanModulo(to - from + .5, 1) - .5;
 const hsl = (color: THREE.Color) => color.getHSL({ h: 0, s: 0, l: 0 }, srgb);
 
 function frameVariation(family: ColorTunnelFamily, index: number) {
@@ -96,6 +98,13 @@ export function colorFrameStroke(family: ColorTunnelFamily, depth: number, local
   const primary = hsl(photoColor(thumbnail.primary));
   const swatches = thumbnail.palette.slice(0, 12).map(entry => hsl(photoColor(entry.rgb)));
   const secondary = swatches[1] ?? primary;
+  const variation = frameVariation(family, localIndex);
+  const contrasting = reference.l > .23 && reference.l < .68 && secondary.s > .25
+    && variation > 1 - style.accentFraction;
+  const accentHue = contrasting ? hueDifference(reference.h, secondary.h) * .30 : 0;
+  const emphasis = Math.max(...emphasisHues.map(hue =>
+    1 - THREE.MathUtils.smoothstep(Math.abs(hueDifference(hue, reference.h + accentHue)), .035, .105)))
+    * THREE.MathUtils.smoothstep(reference.s, .14, .58);
   const shadow = Math.min(primary.l, ...swatches.map(swatch => swatch.l));
   const highlight = Math.max(primary.l, ...swatches.map(swatch => swatch.l));
   const tonalCenter = (shadow + highlight) * .5;
@@ -112,18 +121,26 @@ export function colorFrameStroke(family: ColorTunnelFamily, depth: number, local
       ? hsl(sample.setRGB(packed.charCodeAt(offset) / 255, packed.charCodeAt(offset + 1) / 255, packed.charCodeAt(offset + 2) / 255, srgb))
       : primary;
     const sourceHue = swatch.s > .10 ? swatch.h : secondary.h;
-    const hueDelta = THREE.MathUtils.euclideanModulo(sourceHue - reference.h + .5, 1) - .5;
-    const hue = reference.h + hueDelta * style.sourceHue * Math.max(swatch.s, secondary.s * .5);
+    const hue = reference.h + accentHue
+      + hueDifference(reference.h, sourceHue) * style.sourceHue * Math.max(swatch.s, secondary.s * .5);
     const saturation = THREE.MathUtils.lerp(reference.s, Math.max(swatch.s, primary.s * .6), style.sourceChroma);
+    const chroma = THREE.MathUtils.lerp(saturation, 1, emphasis * style.emphasisChroma);
     const tone = THREE.MathUtils.clamp((swatch.l - tonalCenter) / tonalRange, -.55, .55) * style.sourceContrast;
-    const lightness = THREE.MathUtils.clamp(reference.l + tone * Math.min(reference.l, 1 - reference.l), .018, .94);
-    sample.setHSL(hue, saturation, lightness, srgb);
+    const mid = THREE.MathUtils.clamp(reference.l + tone * Math.min(reference.l, 1 - reference.l), 0, 1);
+    const shadowScale = THREE.MathUtils.lerp(style.shadowLevel, 1, THREE.MathUtils.smoothstep(mid, .08, .36));
+    const lightLift = (1 - mid) * style.highlightLift * THREE.MathUtils.smoothstep(mid, .40, .85);
+    const colorLift = emphasis * THREE.MathUtils.smoothstep(mid, .23, .52) * (1 - THREE.MathUtils.smoothstep(mid, .62, .85));
+    const lightness = THREE.MathUtils.clamp(mid * shadowScale + lightLift + colorLift * .075 + (contrasting ? .032 : 0), .008, .98);
+    // The atlas is stored in sRGB. RGB is decoded by the GPU, while alpha
+    // carries ink coverage for accents and highlights instead of display color.
+    sample.setHSL(hue, chroma, lightness, srgb);
     average.add(sample);
     sample.getRGB(value, srgb);
-    pixels.set([Math.round(value.r * 255), Math.round(value.g * 255), Math.round(value.b * 255), 255], i * 4);
+    const ink = Math.max(emphasis * THREE.MathUtils.smoothstep(lightness, .29, .58),
+      THREE.MathUtils.smoothstep(lightness, .59, .85));
+    pixels.set([Math.round(value.r * 255), Math.round(value.g * 255), Math.round(value.b * 255), Math.round(ink * 255)], i * 4);
   }
 
-  const variation = frameVariation(family, localIndex);
   const accent = style.accentRate * (.55 + reference.l + secondary.s * .3);
   const widthRange = variation < accent ? style.accentWidth : style.narrowWidth;
   const width = THREE.MathUtils.lerp(widthRange[0], widthRange[1], frameVariation(family, localIndex + 773))

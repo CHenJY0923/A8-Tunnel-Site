@@ -10,7 +10,11 @@ export const FIFTH_COLOR_STYLE = {
   apertureLimit: .25,
   depthWidth: .16,
   featherPixels: .42,
-  opacity: .98,
+  opacity: 1,
+  emphasisChroma: .64,
+  shadowLevel: .44,
+  highlightLift: .23,
+  accentFraction: .075,
   depthExposure: .13,
   unresolvedStrandMix: .30,
   sourceHue: .38,
@@ -87,6 +91,7 @@ void main(){
   float clueEdge=min(min(vUv.x,1.0-vUv.x)/width.x,min(vUv.y,1.0-vUv.y)/width.y);
   float clueCore=(1.0-smoothstep(.65,1.0,clueEdge))*step(0.0,clueEdge);
   float alpha=clueCore*(1.0-vDepth*.15);
+  float inkOpacity=vStyle.y;
   vec3 color=mix(vTint,vec3(1.0)-vTint,uClueNight)*(1.0+selected*.6);
 
   if(uColorOptics>0.0){
@@ -105,20 +110,21 @@ void main(){
     float drift=dot(vUv-.5,vec2(.86,-.54))*${glsl(style.strandShear)};
     float strand=clamp(crossBand+drift,0.0,1.0);
     float row=(min(vIndex,uStripCount-1.0)+.5)/uStripCount;
-    vec3 ribbon=texture2D(uColorStrips,vec2(strand,row)).rgb;
+    vec4 ribbon=texture2D(uColorStrips,vec2(strand,row));
     // Preserve the stable base color of undersampled outlines near the hub.
     float resolved=smoothstep(1.0,5.5,vBandWidth*uPixelRatio);
-    vec3 pigment=mix(vTint,ribbon,mix(${glsl(style.unresolvedStrandMix)},1.0,resolved));
+    vec3 pigment=mix(vTint,ribbon.rgb,mix(${glsl(style.unresolvedStrandMix)},1.0,resolved));
     pigment*=(1.0-${glsl(style.depthExposure)}*depth);
     float bandAlpha=coverage*${glsl(style.opacity)};
     alpha=mix(alpha,bandAlpha,uColorOptics);
+    inkOpacity=mix(vStyle.y,1.0,uColorOptics*ribbon.a);
     color=mix(color,pigment*(1.0+selected*.15),uColorOptics);
   }
   if(alpha<.001)discard;
   float sameTunnel=1.0-step(.1,abs(vTunnel-uSelectedTunnel));
   float foreground=sameTunnel*(1.0-step(uSelectedLocalDepth,vLocalDepth));
   float fade=mix(1.0,${glsl(FIFTH_HOVER.frontOpacity)},foreground*uFrontBlend);
-  gl_FragColor=vec4(color,clamp(alpha*vStyle.y*fade,0.0,1.0));
+  gl_FragColor=vec4(color,clamp(alpha*inkOpacity*fade,0.0,1.0));
   #include <colorspace_fragment>
 }
 `;
