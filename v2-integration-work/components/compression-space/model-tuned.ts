@@ -134,7 +134,7 @@ export function layout(width: number, height: number, tuning: Tuning = DEFAULT_T
   const nearDepth = TUNING_LIMITS.nearDepth;
   const farDepth = Math.max(requestedDepth, intake + SPACE.wallWidth * 2);
   const span = farDepth - nearDepth;
-  const spacing = span / layers * (tuning.ringSpacing ?? 1);
+  const spacing = span / layers * (tuning.ringSpacing ?? DEFAULT_TUNING.ringSpacing);
   // One edge follows the bend to the block; the other then follows it in.
   // The whole sheet therefore travels a full width plus the bend, instead
   // of collapsing its entire width during the edge's short trip to the block.

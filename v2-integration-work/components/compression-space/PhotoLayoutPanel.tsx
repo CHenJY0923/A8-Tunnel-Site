@@ -8,7 +8,7 @@ export default function PhotoLayoutPanel({value,onChange,onClose}:{value:Tuning;
     <label htmlFor="photo-rows"><span>每面墙的行数</span><output>{value.photoRows} 行</output></label>
     <input id="photo-rows" type="range" min="1" max="5" step="1" value={value.photoRows} onChange={event=>onChange('photoRows',event.currentTarget.valueAsNumber)}/>
     <label htmlFor="photo-ring-spacing"><span>相邻两圈的纵深间距</span><output>{value.ringSpacing.toFixed(2)} ×</output></label>
-    <input id="photo-ring-spacing" type="range" min=".5" max="2" step=".05" value={value.ringSpacing} onChange={event=>onChange('ringSpacing',event.currentTarget.valueAsNumber)}/>
-    <button type="button" onClick={()=>{onChange('photoScale',1);onChange('photoRows',2);onChange('ringSpacing',1)}}>恢复默认</button>
+    <input id="photo-ring-spacing" type="range" min=".15" max=".5" step=".01" value={value.ringSpacing} onChange={event=>onChange('ringSpacing',event.currentTarget.valueAsNumber)}/>
+    <button type="button" onClick={()=>{onChange('photoScale',1);onChange('photoRows',2);onChange('ringSpacing',0.5)}}>恢复默认</button>
   </aside>;
 }

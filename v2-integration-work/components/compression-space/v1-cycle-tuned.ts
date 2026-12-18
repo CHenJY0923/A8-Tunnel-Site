@@ -6,7 +6,8 @@ import { SPACE, mod, smooth, pose as originalPose, ringDistance,
 // Like V1, recycle
 // a complete depth station only after every face has passed the camera.
 export function ringWindow(l: Layout) {
-  return { near: l.nearDepth, span: l.span, far: l.farDepth };
+  const span = l.layers * l.spacing;
+  return { near: l.nearDepth, span, far: l.nearDepth + span };
 }
 
 export function ringDepth(index: number, side: -1|1, progress: number, rings: number, l: Layout) {
