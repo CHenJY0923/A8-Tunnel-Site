@@ -9,6 +9,7 @@ import {cachedHomePhoto} from './home-photo-atlas';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
 import {createColorStripTexture} from './fifth-color-palette';
+import {clueTints,clueColorWords} from './fifth-clue-palette';
 import {createColorRibbons} from './fifth-color-ribbons';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
@@ -129,7 +130,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
   const material=useMemo(()=>new THREE.ShaderMaterial({vertexShader:frameVertex,fragmentShader:frameFragment,
     uniforms:{uActive:{value:-1},uSelectedTunnel:{value:-1},uSelectedLocalDepth:{value:-1},uFrontBlend:{value:0},uClueNight:{value:0},
       uColorOptics:{value:1},uViewportHeight:{value:1},uPixelRatio:{value:1},
-      uColorStrips:{value:null},uStripCount:{value:1},uOutlineOpacity:{value:1}},transparent:true,
+      uClueLaneIds:{value:clueColorWords.map(word=>tunnelIds.get(word)??-100)},uColorStrips:{value:null},uStripCount:{value:1},uOutlineOpacity:{value:1}},transparent:true,
     blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),[]);
   const ribbons=useMemo(()=>createColorRibbons(colorFrames,tunnelIds,{
     uSelectedTunnel:material.uniforms.uSelectedTunnel,
@@ -262,7 +263,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
     material.uniforms.uOutlineOpacity.value=1-surfaceMix;
     if(ribbonMesh.current)ribbonMesh.current.visible=surfaceMix>.001;
     if(instanced.current)instanced.current.visible=surfaceMix<.999;
-    const colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
+    const depths=geometry.getAttribute('archiveDepth'),colors=geometry.getAttribute('archiveTint'),styles=geometry.getAttribute('archiveStyle'),identities=geometry.getAttribute('archiveIdentity'),strokes=geometry.getAttribute('archiveStroke');
     // Static slots need no matrix/attribute upload or picking-plane rebuild.
     // Only mode/scale/focus changes and their interpolation change the layout.
     if(moving||wasMoving.current||layoutDirty.current){
@@ -290,8 +291,9 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       const px=size.height/(2*Math.tan(FIFTH_SPACE.fov*Math.PI/360)*Math.max(.1,FIFTH_SPACE.cameraZ-f.position.z));
       const stroke=FRAME_STROKE_PIXELS*(base.channelId==='hue-light'?1:1+.25*(1-mix))*(awakened?1.22:1);
       strokes.setXY(i,Math.min(.2,stroke/(f.width*px)),Math.min(.2,stroke/(f.height*px)));
-      const neutral=.08;
-      colors.setXYZ(i,THREE.MathUtils.lerp(base.colorStroke.tint.r,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.g,neutral,mix),THREE.MathUtils.lerp(base.colorStroke.tint.b,neutral,mix));
+      const clueTint=clueTints.get(end.channelId)??base.colorStroke.tint;
+      colors.setXYZ(i,THREE.MathUtils.lerp(base.colorStroke.tint.r,clueTint.r,mix),THREE.MathUtils.lerp(base.colorStroke.tint.g,clueTint.g,mix),THREE.MathUtils.lerp(base.colorStroke.tint.b,clueTint.b,mix));
+      depths.setX(i,THREE.MathUtils.lerp(base.depthFraction,end.depthFraction,mix));
       f.channelId=mix===1?end.channelId:base.channelId;f.depthIndex=mix===1?end.depthIndex:base.depthIndex;
       f.destination=mix===1?(clue.frames.get(i)?.destination??null):i<colorFrames.length?base.destination:null;
       identities.setXYZ(i,i,tunnelIds.get(f.channelId)!,f.depthIndex);
@@ -303,7 +305,7 @@ const Frames=memo(function Frames({items,input,root,transit,onActive,onInspect,d
       instanced.current.count=moving?frames.length:mode==='clue'?clue.visibleCount:colorFrames.length;
       instanced.current.instanceMatrix.needsUpdate=true;
     }
-    colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
+    depths.needsUpdate=true;colors.needsUpdate=true;styles.needsUpdate=true;identities.needsUpdate=true;strokes.needsUpdate=true;
     picker.update(frames);layoutDirty.current=false;
     }
     if(wasMoving.current&&!moving){onSettled();inputRevision.current=-1;}
