@@ -12,7 +12,8 @@ export const BAND_COLORS = [
 ] as const;
 
 type ColorStop = [offset: number, color: string];
-type Ripple = { x: number; y: number; radius: number; strength: number };
+export type RippleNode = { x: number; y: number; radius: number; strength: number; weight?: number };
+type RippleInput = RippleNode | readonly RippleNode[];
 
 function createOpeningGrain(ctx: CanvasRenderingContext2D) {
   const tile = typeof document === 'undefined' ? new OffscreenCanvas(192,192) : document.createElement('canvas');
@@ -32,7 +33,7 @@ function createOpeningGrain(ctx: CanvasRenderingContext2D) {
 
 function createDistortionPainter() {
   const ramp = document.createElement('canvas');
-  ramp.width = 4096;
+  ramp.width = 512;
   ramp.height = 1;
   const rampCtx = ramp.getContext('2d', { willReadFrequently: true });
   const patch = document.createElement('canvas');
@@ -44,11 +45,19 @@ function createDistortionPainter() {
   let colors: Uint8ClampedArray | undefined;
 
   return (
-    ctx: CanvasRenderingContext2D, centerX: number, centerY: number,
-    outerRadius: number, stops: ColorStop[], { x, y, radius, strength }: Ripple,
+    ctx: CanvasRenderingContext2D, width: number, height: number, centerX: number, centerY: number,
+    outerRadius: number, stops: ColorStop[], ripple: RippleInput,
   ) => {
-    // Sample the same palette as the radial gradient. Only the small pointer
-    // patch needs pixel remapping, so the full-size canvas stays on its fast path.
+    const rawNodes = Array.isArray(ripple) ? ripple : [ripple];
+    const active: RippleNode[] = [];
+    for (let i = 0; i < rawNodes.length; i++) {
+      const node = rawNodes[i];
+      if (node.strength > .004 && node.radius > 1) active.push(node);
+    }
+    if (!active.length) return;
+
+    // Sample the same palette as the radial gradient. Only the pointer
+    // distortion region needs pixel remapping, keeping the full canvas fast.
     if (!colors || stops.length !== lastStops.length ||
         stops.some(([offset, color], i) => offset !== lastStops[i][0] || color !== lastStops[i][1])) {
       const gradient = rampCtx.createLinearGradient(0, 0, ramp.width, 0);
@@ -59,46 +68,102 @@ function createDistortionPainter() {
       lastStops = stops;
     }
 
-    const size = Math.ceil(radius * 2) + 2;
-    if (pixels?.width !== size) {
-      patch.width = patch.height = size;
-      pixels = patchCtx.createImageData(size, size);
+    let minX = width, minY = height, maxX = 0, maxY = 0;
+    for (let i = 0; i < active.length; i++) {
+      const n = active[i];
+      minX = Math.min(minX, n.x - n.radius);
+      minY = Math.min(minY, n.y - n.radius);
+      maxX = Math.max(maxX, n.x + n.radius);
+      maxY = Math.max(maxY, n.y + n.radius);
     }
+    const left = Math.max(0, Math.floor(minX));
+    const top = Math.max(0, Math.floor(minY));
+    const right = Math.min(Math.ceil(width), Math.ceil(maxX) + 1);
+    const bottom = Math.min(Math.ceil(height), Math.ceil(maxY) + 1);
+    const patchW = right - left;
+    const patchH = bottom - top;
+    if (patchW <= 0 || patchH <= 0) return;
+
+    if (!pixels || patch.width < patchW || patch.height < patchH) {
+      patch.width = Math.max(patch.width, Math.ceil(patchW / 32) * 32);
+      patch.height = Math.max(patch.height, Math.ceil(patchH / 32) * 32);
+      pixels = patchCtx.createImageData(patch.width, patch.height);
+    }
+    const stride = patch.width;
     const data = pixels.data;
-    const left = Math.floor(x - radius);
-    const top = Math.floor(y - radius);
-    const radiusSquared = radius ** 2;
-    const remap = .125 * radius * strength;
-    for (let row = 0; row < size; row++) {
+    const count = active.length;
+    const nx = active.map(n => n.x);
+    const ny = active.map(n => n.y);
+    const invR2 = active.map(n => 1 / (n.radius * n.radius));
+    const nw = active.map(n => (n.weight ?? 1) * n.strength);
+    const ns = active.map(n => n.strength);
+    const leadRadius = active[0].radius;
+    const remap = .152 * leadRadius;
+    const rampScale = ramp.width / outerRadius;
+    const maxSample = ramp.width - 1;
+
+    for (let row = 0; row < patchH; row++) {
       const py = top + row + .5;
-      const dySquared = (py - y) ** 2;
-      for (let col = 0; col < size; col++) {
+      const cy = py - centerY;
+      const cy2 = cy * cy;
+      const rowOffset = row * stride;
+      for (let col = 0; col < patchW; col++) {
         const px = left + col + .5;
-        const falloff = 1 - ((px - x) ** 2 + dySquared) / radiusSquared;
-        const index = (row * size + col) * 4;
-        if (falloff <= 0) {
+        let field = 0;
+        let maxFalloff = 0;
+        let maxStrength = 0;
+        for (let k = 0; k < count; k++) {
+          const dx = px - nx[k];
+          const dy = py - ny[k];
+          const f = 1 - (dx * dx + dy * dy) * invR2[k];
+          if (f > 0) {
+            field += f * f * nw[k];
+            if (f > maxFalloff) maxFalloff = f;
+            if (ns[k] > maxStrength) maxStrength = ns[k];
+          }
+        }
+        const index = (rowOffset + col) * 4;
+        if (field <= .0004) {
           data[index + 3] = 0;
           continue;
         }
-        const distance = Math.sqrt((px - centerX) ** 2 + (py - centerY) ** 2);
-        const offset = distance + remap * falloff ** 2 * Math.min(1, distance / radius);
-        const sample = Math.min(ramp.width - 1, Math.floor(offset / outerRadius * ramp.width)) * 4;
+        const cx = px - centerX;
+        const distance = Math.sqrt(cx * cx + cy2);
+        const softField = Math.min(1.15, field);
+        const offset = distance + remap * softField * Math.min(1, distance / leadRadius);
+        const sample = Math.min(maxSample, Math.floor(offset * rampScale)) * 4;
         data[index] = colors[sample];
         data[index + 1] = colors[sample + 1];
         data[index + 2] = colors[sample + 2];
-        data[index + 3] = 255 * Math.min(1, falloff * 5, strength * 12);
+        data[index + 3] = 255 * Math.min(1, maxFalloff * 5, softField * 18, maxStrength * 12);
       }
     }
-    patchCtx.putImageData(pixels, 0, 0);
-    ctx.drawImage(patch, left, top);
+    patchCtx.putImageData(pixels, 0, 0, 0, 0, patchW, patchH);
+    ctx.drawImage(patch, 0, 0, patchW, patchH, left, top, patchW, patchH);
   };
 }
 
-export function createOpeningRenderer(ctx: CanvasRenderingContext2D) {
-  const grain = createOpeningGrain(ctx);
+export function createOpeningGrainDataUrl() {
+  if (typeof document === 'undefined') return '';
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 192;
+  const grain = tile.getContext('2d');
+  if (!grain) return '';
+  const pixels = grain.createImageData(tile.width, tile.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const shade = Math.random() < .5 ? 0 : 255;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = shade;
+    pixels.data[i + 3] = Math.random() * 54;
+  }
+  grain.putImageData(pixels, 0, 0);
+  return tile.toDataURL();
+}
+
+export function createOpeningRenderer(ctx: CanvasRenderingContext2D, includeGrain = true) {
+  const grain = includeGrain ? createOpeningGrain(ctx) : null;
   const paintDistortion = typeof document === 'undefined' ? undefined : createDistortionPainter();
 
-  return (width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0, flight = 0) => {
+  return (width: number, height: number, travel: number, hue: number, reveal: number, ripple?: RippleInput, dim = 0, flight = 0) => {
     drawOpeningGradient(ctx, grain, paintDistortion, width, height, travel, hue, reveal, ripple, dim, flight);
   };
 }
@@ -106,7 +171,7 @@ export function createOpeningRenderer(ctx: CanvasRenderingContext2D) {
 function drawOpeningGradient(
   ctx: CanvasRenderingContext2D, grain: CanvasPattern | null,
   paintDistortion: ReturnType<typeof createDistortionPainter>,
-  width: number, height: number, travel: number, hue: number, reveal: number, ripple?: Ripple, dim = 0, flight = 0,
+  width: number, height: number, travel: number, hue: number, reveal: number, ripple?: RippleInput, dim = 0, flight = 0,
 ) {
   const x = width / 2;
   // Keep the projection centre on the bottom edge throughout the flight.
@@ -143,7 +208,7 @@ function drawOpeningGradient(
   for (const [offset, shade] of stops) banded.addColorStop(offset, shade);
   ctx.fillStyle = banded;
   ctx.fillRect(0, 0, width, height);
-  if (ripple) paintDistortion?.(ctx, x, y, outerRadius, stops, ripple);
+  if (ripple) paintDistortion?.(ctx, width, height, x, y, outerRadius, stops, ripple);
 
   const extent = shortSide * .16*(1-.4*flight);
   const depth = ctx.createRadialGradient(x, y, 0, x, y, extent);

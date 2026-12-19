@@ -20,7 +20,7 @@ import {anomalySites} from './anomaly-sites';
 import {archiveDestinations,type ArchiveDestination} from './archive-destinations';
 import type {PortalAnchor} from './time-tunnel';
 import {orderedSize,compressedScale,layoutRestore} from './ordered-layout';
-import {orderJourney,JOURNEY_FRACTIONS} from './journey-order';
+import {orderJourney,assignJourneyPanels,JOURNEY_FRACTIONS} from './journey-order';
 import {createTunnelExit,passageView} from './tunnel-exit';
 
 export type Motion = { progress: number; target: number; yaw: number; pitch: number;
@@ -34,7 +34,7 @@ export type Motion = { progress: number; target: number; yaw: number; pitch: num
   openArchiveSpace?:(anchor:PortalAnchor)=>void;
   activateAnomaly?:(id:string,clientX:number,clientY:number)=>void };
 type Shared = {
-  uDark:{value:number}; uLamp:{value:number}; uNightBrightness:{value:number}; uExitSky:{value:number}; uPointer:{value:THREE.Vector2};
+  uDark:{value:number}; uLamp:{value:number}; uNightBrightness:{value:number}; uExitSky:{value:number}; uGalleryFade:{value:number}; uPointer:{value:THREE.Vector2};
   uResolution:{value:THREE.Vector2}; uRadius:{value:number};
 };
 const lightGLSL=`
@@ -49,7 +49,7 @@ vec3 illuminate(vec3 c) { return c*mix(1.0,min(1.0,uNightBrightness+0.9*beam()),
 `;
 const imageFragment=`${lightGLSL}
 uniform sampler2D uColor, uLabel;
-uniform float uHover, uLabelFraction, uStripHighlight, uContentSquash;
+uniform float uHover, uLabelFraction, uStripHighlight, uContentSquash, uGalleryFade;
 uniform vec3 uStripTint;
 uniform vec2 uImageFit;
 uniform vec4 uPhotoRegion;
@@ -76,7 +76,9 @@ void main() {
   // Archive images remain at their original brightness in dark mode while
   // the surrounding tunnel continues to use the dim corridor lighting.
   vec3 finalTile=mix(litTile,displayTile,uDark);
-  gl_FragColor=vec4(finalTile,1.0);
+  float galleryAlpha=clamp(uGalleryFade,0.0,1.0);
+  vec3 softenedTile=mix(vec3(dot(finalTile,vec3(0.2126,0.7152,0.0722))),finalTile,0.45+0.55*galleryAlpha);
+  gl_FragColor=vec4(softenedTile,galleryAlpha);
   #include <colorspace_fragment>
 }`;
 const imageVertex=`varying vec2 vUv;
@@ -100,7 +102,7 @@ function PanelBatch({children,complete,preparing}:{children:React.ReactElement[]
   useEffect(()=>{
     complete.current=limit>=children.length;
     if(complete.current)return;
-    const frame=requestAnimationFrame(()=>setLimit(n=>n+(preparing?96:48)));
+    const frame=requestAnimationFrame(()=>setLimit(n=>n+(preparing?24:children.length>1000?160:48)));
     return ()=>cancelAnimationFrame(frame);
   },[limit,children.length,complete,preparing]);
   return <>{children.slice(0,limit)}</>;
@@ -179,9 +181,9 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     const row=normalAbsolute!==null&&bounds!==null
       ?Math.round((normalAbsolute-bounds.denseStart)/bounds.step*DENSE_ZONE.readingSpacing):0;
     const lane=track.side===1?6+track.slot:track.slot<2?track.slot:track.slot-2;
-    const order=isDense?track.denseOrder:1000+row*8+lane;
-    const baseShape=inDense&&!isDense?baseCompression(order,l):null;
-    const compressedDistance=-p.z+(baseShape?modeWeight*baseShape.depthOffset:0);
+    const order=(isDense?track.denseOrder:1000+row*8+lane)+(extraRow>=0?extraRow*10000:0);
+    const baseShape=inDense&&(!isDense||extraRow>=0)?baseCompression(order,l):null;
+    const compressedDistance=(isDense&&extraRow>=0?normalDistance:-p.z)+(baseShape?modeWeight*baseShape.depthOffset:0);
     const targetDepth=inDense?THREE.MathUtils.lerp(compressedDistance,normalDistance,restore):-p.z;
     const renderDepth=p.phase==='wall'&&!track.transfer
       ?readingDepth(targetDepth,focus,motion.current.progress,denseOrigin,l):-p.z;
@@ -219,24 +221,35 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     group.current.position.set(track.transfer?p.x*(1-merge):p.x-track.side*l.axisOffset*merge,p.y,-renderDepth);
     if(l.photoRows!==2 && p.phase==='wall'){
       const rowIndex=extraRow>=0?extraRow:track.slot%2;
-      const amount=l.photoRows===1?0:(rowIndex/(l.photoRows-1)*2-1);
-      if(track.slot<4)group.current.position.y=amount*l.rowY;
-      else group.current.position.x+=amount*l.horizontalColumnX-(track.slot%2===0?-l.horizontalColumnX:l.horizontalColumnX);
+      if(l.photoRows===1){
+        if(track.slot<4)group.current.position.y=0;
+        else group.current.position.x-=track.slot%2===0?-l.horizontalColumnX:l.horizontalColumnX;
+      }else{
+        const offsetUnit=rowIndex-(l.photoRows-1)/2;
+        if(track.slot<4){
+          const cellSpan=(2*l.rowY+SPACE.wallHeight)/l.photoRows;
+          group.current.position.y=offsetUnit*cellSpan;
+        }else{
+          const cellSpan=(2*l.horizontalColumnX+l.horizontalWidth)/l.photoRows;
+          const baseLocalX=track.slot%2===0?-l.horizontalColumnX:l.horizontalColumnX;
+          group.current.position.x+=offsetUnit*cellSpan-baseLocalX;
+        }
+      }
     }
+    const rowScale=l.photoRows>2?2/l.photoRows:1;
     if(inDense && presence>0) {
-      // Each dense station and lane keeps its own parallel plane. Collapse the
-      // scatter as a panel becomes readable, but keep the depth separation.
-      const rowCount = DENSE_ZONE.lengthStations * DENSE_ZONE.readingSpacing + 1;
-      const surfaceLayer = track.slot % 2 * rowCount + row;
-      const offset = densityOffset(surfaceLayer, track.slot, track.side, modeWeight,
-        (1 - restore) * (isDense ? track.denseCrossOffset : baseShape!.crossOffset));
+      // Different rows/columns that can overlap occupy distinct parallel planes.
+      const surfaceLayer=((row*5+lane*3+(extraRow>=0?extraRow*7:0))%16+16)%16;
+      const crossRaw=isDense&&extraRow<0?track.denseCrossOffset:baseShape!.crossOffset;
+      const offset=densityOffset(surfaceLayer,track.slot,track.side,
+        modeWeight*(1-restore),crossRaw*Math.sqrt(l.photoScale*rowScale));
       group.current.position.x+=offset.x;
       group.current.position.y+=offset.y;
       group.current.position.z+=offset.z;
     }
     // A single tunnel has one two-column ceiling and floor. The extra pair
     // and the shared compression strips close into the join during merging.
-    const densityScale=l.photoScale*Math.min(1,2/l.photoRows)*presence*THREE.MathUtils.lerp(1,inDense?compressedScale(order):1,modeWeight*(1-restore));
+    const densityScale=l.photoScale*rowScale*presence*THREE.MathUtils.lerp(1,inDense?compressedScale(order):1,modeWeight*(1-restore));
     const ordered=orderedSize(maps?.aspect??1,p.width,p.height);
     const sizeX=THREE.MathUtils.lerp(1,ordered.width/p.width,modeWeight);
     const sizeY=THREE.MathUtils.lerp(1,ordered.height/p.height,modeWeight);
@@ -271,9 +284,15 @@ function CaseMesh({batch,track,rings,motion,shared,views,l,modeMix,rightProgress
     // it opens; the resting corridor keeps its normal depth test and occlusion.
     // The lifted photo stays visually in front of its neighbours and still
     // writes depth, so later transparent dots cannot cover it.
+    const fadingOut=shared.uGalleryFade.value<0.999;
+    if(material.transparent!==fadingOut){
+      material.transparent=fadingOut;
+      material.needsUpdate=true;
+    }
     material.depthTest=true;
     material.depthFunc=raised?THREE.AlwaysDepth:THREE.LessEqualDepth;
-    material.depthWrite=true;
+    material.depthWrite=!fadingOut;
+    material.stencilWrite=!fadingOut;
     // At the exit the curved sheet and the last strip meet in the same depth
     // plane. Resolve their shared edge deterministically without moving it.
     material.polygonOffset=p.phase==='release';
@@ -426,17 +445,18 @@ function Dots({motion,l,shared,tuning,modeMix}:{motion:MutableRefObject<Motion>;
         gl_PointSize=clamp(coreSize*(uIsHalo>0.5?uGlowSize*(1.0+1.2*vFarSoftness):1.0),1.0,14.0);
       }`;
     const fragmentShader=`${lightGLSL}
-      uniform float uIsHalo,uGlowBrightness;
+      uniform float uIsHalo,uGlowBrightness,uGalleryFade;
       varying float vFade,vFarSoftness,vNightGlow;
       void main(){
         float d=length(gl_PointCoord-0.5);
         if(d>0.5)discard;
+        float galleryAlpha=clamp(uGalleryFade,0.0,1.0);
         float farDim=1.0-0.85*vFarSoftness;
         if(uIsHalo>0.5){
           float halo=exp(-mix(14.0,8.0,vFarSoftness)*d*d)*(1.0-smoothstep(0.36-0.16*vFarSoftness,0.5,d));
           // Compensate for the expanded blur area so distant halos do not accumulate brightness.
           float haloEnergy=farDim/pow(1.0+1.2*vFarSoftness,2.0);
-          gl_FragColor=vec4(vec3(0.82),vFade*vNightGlow*uGlowBrightness*halo*0.42*haloEnergy);
+          gl_FragColor=vec4(vec3(0.82),galleryAlpha*vFade*vNightGlow*uGlowBrightness*halo*0.42*haloEnergy);
         }else{
           // The lower night arc is black ink, not a grey luminous point.
           float glowGain=max(0.0,uGlowBrightness)/0.35;
@@ -444,7 +464,7 @@ function Dots({motion,l,shared,tuning,modeMix}:{motion:MutableRefObject<Motion>;
           vec3 plainColor=mix(vec3(0.25),vec3(0.0),uDark-vNightGlow);
           vec3 c=mix(plainColor,nightColor,vNightGlow);
           float edge=(1.0-smoothstep(0.38-0.26*vFarSoftness,0.5,d))*exp(-12.0*vFarSoftness*d*d);
-          gl_FragColor=vec4(c,vFade*edge*mix(1.0,min(1.0,glowGain),vNightGlow)*farDim);
+          gl_FragColor=vec4(c,galleryAlpha*vFade*edge*mix(1.0,min(1.0,glowGain),vNightGlow)*farDim);
         }
         #include <colorspace_fragment>
       }`;
@@ -499,7 +519,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   onAnomaly:(items:ArchiveDestination[],anchor:PortalAnchor)=>void;
 }) {
   const {size,gl,scene,camera}=useThree();
-  const shared=useMemo<Shared>(()=>({uDark:{value:1},uLamp:{value:1},uNightBrightness:{value:0.08},uExitSky:{value:0},
+  const shared=useMemo<Shared>(()=>({uDark:{value:1},uLamp:{value:1},uNightBrightness:{value:0.08},uExitSky:{value:0},uGalleryFade:{value:1},
     uPointer:{value:new THREE.Vector2(.25,.5)},uResolution:{value:new THREE.Vector2(1,1)},uRadius:{value:90}}),[]);
   const reportAt=useRef(0);const frames=useRef<number[]>([]);
   const modeMix=useRef(tunnelMode==='single'?1:0);
@@ -548,9 +568,17 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     });
     const rows=ordered.sort((a,b)=>a.distance-b.distance).map(item=>item.track);
     if(l.photoRows<=2)return rows;
-    return rows.flatMap(track=>track.slot%2===0?[track,...Array.from({length:l.photoRows-2},(_,i)=>({...track,photoRow:i+2}))]:[track]);
-
-  },[dualVisited,plan,finiteTail,densePlan,denseOrigin,l,motion]);
+    const expanded=rows.flatMap(track=>{
+      if(track.slot%2!==0||track.transfer)return [track];
+      const baseIndex=Math.max(0,archive.entries.findIndex(item=>item.id===track.entry.id));
+      return [track,...Array.from({length:l.photoRows-2},(_,i)=>({
+        ...track,
+        entry:archive.entries[(baseIndex+(i+1)*53+track.slot*17)%archive.entries.length],
+        photoRow:i+2,
+      }))];
+    });
+    return denseOrigin===null?expanded:assignJourneyPanels(expanded,archive.entries,denseOrigin,l);
+  },[archive.entries,dualVisited,plan,finiteTail,densePlan,denseOrigin,l,motion]);
   const sites=useMemo(()=>denseOrigin===null?[]:anomalySites(denseOrigin,l),[denseOrigin,l]);
   motion.current.openArchiveSpace=anchor=>{
     if(motion.current.paused)return;
@@ -589,6 +617,7 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
   const firstRouteFrame=useRef(false);
   useLayoutEffect(()=>{if(!routeActive)firstRouteFrame.current=false;},[routeActive]);
   const lastExitText=useRef(0);
+  const lastChromeFade=useRef(0);
   const lastOutside=useRef(false);
   const reduceMotion=useRef(false);
   useEffect(()=>{
@@ -662,10 +691,19 @@ export default function World({archive,motion,pane,views,tuning,dotTuning,single
     const join=finiteBounds?finiteBounds.end-finiteBounds.cameraEnd:0;
     const passage=passageView(finiteBounds?state.exitReveal:0,join,remaining);
     views.left.position.z-=passage.cameraTravel;
-    exit.position(join+remaining,passage.distanceInside,shared.uDark.value,!!finiteBounds&&remaining<16);
-    if(gallery.current)gallery.current.visible=passage.distanceInside<0;
+    const galleryFade=finiteBounds?passage.galleryOpacity:1;
+    shared.uGalleryFade.value=galleryFade;
+    exit.position(join+remaining,passage.distanceInside,shared.uDark.value,passage.tunnelOpacity,!!finiteBounds&&passage.tunnelOpacity>0.001);
+    if(gallery.current)gallery.current.visible=galleryFade>0.002;
     shared.uExitSky.value=passage.sky;
     if(pane.current){
+      const chromeFade=finiteBounds?passage.chromeFade:0;
+      if(Math.abs(lastChromeFade.current-chromeFade)>0.002||(chromeFade===0&&lastChromeFade.current!==0)||(chromeFade===1&&lastChromeFade.current!==1)){
+        pane.current.style.setProperty('--exit-chrome-fade',chromeFade.toFixed(3));
+        pane.current.toggleAttribute('data-exit-chrome-hidden',chromeFade>0.08);
+        pane.current.toggleAttribute('data-exit-chrome-gone',chromeFade>=0.99);
+        lastChromeFade.current=chromeFade;
+      }
       if(lastExitText.current!==passage.text){
         pane.current.style.setProperty('--exit-text-opacity',passage.text.toFixed(3));
         pane.current.toggleAttribute('data-exit-text',passage.text>0);

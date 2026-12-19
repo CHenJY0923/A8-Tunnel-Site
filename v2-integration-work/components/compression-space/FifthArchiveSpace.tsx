@@ -8,7 +8,7 @@ import {cachedFifthPreview,loadFifthPreview,warmFifthPreviews,type FifthPreview}
 import {cachedHomePhoto} from './home-photo-atlas';
 import {archiveFrames,FIFTH_SPACE,segmentDistance,type ArchiveFrame} from './fifth-layout';
 import {FIFTH_COLOR_STYLE,frameVertex,frameFragment} from './fifth-color-optics';
-import {createColorStripTexture} from './fifth-color-palette';
+import {createColorStripTexture,fifthTransitPalette} from './fifth-color-palette';
 import {createColorRibbons} from './fifth-color-ribbons';
 import type {Motion} from './WorldTuned';
 import TimeTunnelTransit from './TimeTunnelTransit';
@@ -469,6 +469,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
       return saved!==null&&Number.isFinite(n)?Math.max(.4,Math.min(2,n)):1;}catch{return 1;}
   });
   useEffect(()=>{try{localStorage.setItem('fifth-preview-scale-v1',String(previewScale));}catch{}},[previewScale]);
+  const transitPalette=useMemo(()=>fifthTransitPalette(),[]);
   const transit=useRef<TransitState>({active:!anchor?.direct,elapsed:0,stage:'entering',speed:0,distance:0,progress:0,cameraZ:FIFTH_SPACE.cameraZ+TRAVEL_DISTANCE});
   const open=!!items&&!!anchor;
   const previousItems=useRef(items);
@@ -533,7 +534,7 @@ export default function FifthArchiveSpace({items,archiveEntries,anchor,motion,on
     {open&&<Canvas frameloop={arrived?'demand':'always'} onCreated={state=>{wake.current=()=>state.invalidate();}} camera={{position:[0,0,FIFTH_SPACE.cameraZ],fov:FIFTH_SPACE.fov,near:.1,far:FIFTH_SPACE.far}}
       dpr={[1,FIFTH_COLOR_STYLE.maxPixelRatio]} gl={{antialias:true,powerPreference:'high-performance'}}>
       {items&&anchor&&<>
-        {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} onCovered={onCovered} onArrived={finishTransit}/>}
+        {!arrived&&<TimeTunnelTransit anchor={anchor} state={transit} motion={motion} root={root} colors={transitPalette} onCovered={onCovered} onArrived={finishTransit}/>}
         <Frames detailOpen={!!detail} onInspect={inspect} clueNight={clueNight} clueScale={clueScale} mode={mode} focus={keywordHover??pinned} onLayout={setClueData} onSettled={settled} onFramesReady={markFramesReady} items={items} input={input} root={root} transit={transit} onActive={showPreview}/>
       </>}
     </Canvas>}

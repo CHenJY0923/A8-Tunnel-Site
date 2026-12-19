@@ -30,8 +30,10 @@ export default function PageTransition() {
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return;
       const url = new URL(anchor.href);
-      const pair = new Set(['/A8-Tunnel-Site/', '/A8-Tunnel-Site/search']);
-      if (url.origin !== location.origin || !pair.has(location.pathname) || !pair.has(url.pathname) || url.pathname === location.pathname) return;
+      const base = import.meta.env.BASE_URL;
+      const normalize = (pathname: string) => pathname.replace(/\/+$/, '') + '/';
+      const pair = new Set([normalize(base), normalize(base + 'search/')]);
+      if (url.origin !== location.origin || !pair.has(normalize(location.pathname)) || !pair.has(normalize(url.pathname)) || normalize(url.pathname) === normalize(location.pathname)) return;
       event.preventDefault();
       if (navigating) return;
       navigating = true;

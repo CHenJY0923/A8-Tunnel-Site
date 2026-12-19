@@ -18,18 +18,18 @@
   --type-heading: 700;
 }
 
+/* Enforce one unified Chinese/English typeface across every page and element;
+   visual hierarchy comes strictly from weight and size. */
+html, body, body *, body *::before, body *::after {
+  font-family: var(--type-family) !important;
+}
+
 /* Typography has priority over the older route styles and asynchronously
    loaded component styles. Colours, positioning and interaction stay local. */
 @layer site-typography {
-  body, body :where(*) {
-    font-family: var(--type-family) !important;
-  }
   body {
     font-size: var(--type-body);
     font-weight: var(--type-regular);
-  }
-  :is(.tunnel-opening-title, .tunnel-opening-title *, .archive-index-folder-tab, .archive-index-tab-label) {
-    font-family: Arial, Helvetica, sans-serif !important;
   }
 
   :is(.archive-header h1, .archive-header h1 a, .archive-detail-id, .search-detail-copy h2,

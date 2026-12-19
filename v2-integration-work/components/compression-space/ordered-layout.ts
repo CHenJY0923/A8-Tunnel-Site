@@ -1,6 +1,6 @@
 // Each ordered slot owns a bounded rectangle on its wall. Fitting inside that
 // rectangle prevents collisions across rows and depth stations, even for panoramas.
-export const ORDERED_LAYOUT={fill:.96,area:.84,tiers:[.54,.76,1.04,1.38]} as const;
+export const ORDERED_LAYOUT={fill:.96,area:.84,tiers:[.48,.74,1.08,1.48]} as const;
 export function orderedSize(aspect:number,width:number,height:number){
   const a=Number.isFinite(aspect)&&aspect>0?aspect:1;
   const area=width*height*ORDERED_LAYOUT.area;

@@ -1,7 +1,7 @@
 'use client';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { Grid, Search } from 'lucide-react';
+import SiteSidebarNav from '../SiteSidebarNav';
 import TunnelToolbar from './TunnelToolbar';
 import World, { type Motion } from './WorldTuned';
 import { SPACE, type Archive, type Case } from './model-tuned';
@@ -97,7 +97,8 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
       const link=(event.target as Element).closest<HTMLAnchorElement>('a[href]');
       if(!link||link.target==='_blank'||link.hasAttribute('download'))return;
       const url=new URL(link.href,location.href);
-      leavingForSearch=url.origin===location.origin&&url.pathname.replace(/\/+$/,'')==='/A8-Tunnel-Site/search';
+      const searchPath=(import.meta.env.BASE_URL+'search').replace(/\/+$/,'');
+      leavingForSearch=url.origin===location.origin&&url.pathname.replace(/\/+$/,'')===searchPath;
       if(leavingForSearch)save();
     };
     const leave=()=>{if(leavingForSearch)save();};
@@ -180,6 +181,21 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
     motion.current.pointerInside=false;motion.current.hoveredId=null;motion.current.hoveredInstanceId=null;
     setSpaceEntries(null);setSpaceAnchor(null);setOrigin({x:0,y:0});setSelected(item.entry);setDetailPhase('opening');
   },[]);
+  useEffect(()=>{
+    if(!routeActive||opening)return;
+    const params=new URLSearchParams(window.location.search);
+    if(params.get('view')!=='dimension')return;
+    const openTimer=window.setInterval(()=>{
+      if(!motion.current.openArchiveSpace)return;
+      window.clearInterval(openTimer);
+      motion.current.openArchiveSpace({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
+        width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight});
+      params.delete('view');
+      const next=window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash;
+      window.history.replaceState(null,'',next);
+    },50);
+    return()=>window.clearInterval(openTimer);
+  },[routeActive,opening]);
   useEffect(()=>{if(!modeChanging)return;const timer=setTimeout(()=>setModeChanging(false),1050);return()=>clearTimeout(timer);},[modeChanging]);
   useEffect(()=>{
     if(!selected || detailPhase==='open')return;
@@ -190,7 +206,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
     const el=pane.current;if(!el)return;
     motion.current.pointerX=el.clientWidth/4;motion.current.pointerY=el.clientHeight/2;
     const wheel=(e:WheelEvent)=>{if(motion.current.mapDragging){e.preventDefault();return;}
-      if(motion.current.paused||(e.target as Element).closest('.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;e.preventDefault();
+      if(motion.current.paused||(e.target as Element).closest('.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav,.site-sidebar-trigger,.site-sidebar-drawer,.site-sidebar-backdrop,.site-intro-overlay'))return;e.preventDefault();
       motion.current.seekHold=false;
       const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
       scrollThroughTunnel(motion.current,Math.sign(delta)*Math.min(Math.abs(delta),160)*SPACE.wheelScale);
@@ -249,7 +265,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
     <div className="tunnel-layout">
       <section ref={pane} className={'tunnel-pane compression-space-pane'+(showMiniMap?' has-mini-map':'')} aria-label={tunnelMode==='dual'?'三维双隧道压缩空间':'三维单隧道档案空间'}
         onPointerDownCapture={e=>{
-          if(motion.current.paused||motion.current.mapDragging||motion.current.exitReveal>.3||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav'))return;
+          if(motion.current.paused||motion.current.mapDragging||motion.current.exitReveal>.3||modeChanging||selected||e.button!==0||(e.target as Element).closest('button,a,input,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.tunnel-primary-nav,.site-sidebar-trigger,.site-sidebar-drawer,.site-sidebar-backdrop,.site-intro-overlay'))return;
           gesture.current={down:true,pointerId:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY};motion.current.dragging=false;
         }}
         onPointerMoveCapture={e=>{
@@ -259,7 +275,7 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
             const over=motion.current.anomalyTargets?.some(site=>Math.hypot(e.clientX-site.x,e.clientY-site.y)<site.radius);
             e.target.style.cursor=over?'pointer':'';
           }
-          motion.current.pointerInside=!motion.current.mapDragging&&!(e.target as Element).closest('button,a,input,.tunnel-control-stack,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer');
+          motion.current.pointerInside=!motion.current.mapDragging&&!(e.target as Element).closest('button,a,input,.tunnel-control-stack,.compression-tuning-panel,.tunnel-mini-map,.tunnel-toolbar,.tunnel-toolbar-drawer,.site-sidebar-trigger,.site-sidebar-drawer,.site-sidebar-backdrop,.site-intro-overlay');
           const g=gesture.current;if(!g.down||g.pointerId!==e.pointerId)return;
           if(!motion.current.dragging&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>=6){
             motion.current.dragging=true;
@@ -292,14 +308,17 @@ function TunnelScene({archive,opening,standby,routeActive}:{archive:Archive;open
           onChange={(key,value)=>setSingleTuning(previous=>({...previous,[key]:value}))}/>}
         {dotPanelOpen&&<DotTuningPanel value={dotTuning}
           onChange={(key,value)=>setDotTuning(previous=>({...previous,[key]:value}))}/>}
-        <nav className="tunnel-primary-nav" aria-label="档案页面">
-          <a href="/A8-Tunnel-Site/search" aria-label="档案检索"><Search aria-hidden="true"/><span>检索</span></a>
-          <button type="button" className="tunnel-search-entry" disabled={modeChanging||indexPhase!=='closed'||!!selected}
-            onClick={()=>motion.current.openArchiveSpace?.({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
-              width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight})}>
-            <Grid aria-hidden="true"/><span>五维空间</span>
-          </button>
-        </nav>
+        {routeActive&&!opening&&<SiteSidebarNav
+          active={spaceEntries?'dimension':'home'}
+          disabled={modeChanging||indexPhase!=='closed'||!!selected}
+          onHome={()=>{if(spaceEntries)closeFifth();}}
+          onDimension={()=>{
+            if(!spaceEntries){
+              motion.current.openArchiveSpace?.({direct:true,x:window.innerWidth/2,y:window.innerHeight/2,
+                width:72,height:32,viewportWidth:window.innerWidth,viewportHeight:window.innerHeight});
+            }
+          }}
+        />}
         <TunnelToolbar active={routeActive} dark={dark} single={tunnelMode==='single'} mapOpen={showMiniMap}
           busy={modeChanging||indexPhase!=='closed'||!!selected}
           map={routeActive&&canShowMiniMap?<TunnelMiniMap motion={motion} sites={mapSites}/>:null}

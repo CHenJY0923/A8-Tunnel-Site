@@ -11,7 +11,8 @@ export type TunnelReturn={
 export function readTunnelReturn():TunnelReturn|null{
   try{
     const referrer=document.referrer?new URL(document.referrer):null;
-    const fromSearch=referrer?.origin===location.origin&&referrer.pathname.replace(/\/+$/,'')==='/A8-Tunnel-Site/search';
+    const searchPath=(import.meta.env.BASE_URL+'search').replace(/\/+$/,'');
+    const fromSearch=referrer?.origin===location.origin&&referrer.pathname.replace(/\/+$/,'')===searchPath;
     const back=(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward';
     if(!fromSearch&&!back&&document.documentElement.dataset.pageTransition!=='active')return null;
     const saved=JSON.parse(sessionStorage.getItem(RETURN_KEY)||'null');

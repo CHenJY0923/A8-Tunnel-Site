@@ -25,18 +25,38 @@
 .tunnel-exit-message p { margin: 0; }
 .tunnel-exit-message .tunnel-exit-chinese {
   font-size: clamp(26px, 5vw, 58px);
-  font-weight: var(--type-heading);
+  font-weight: 400;
+  font-synthesis: none;
   line-height: 1.35;
   letter-spacing: .045em;
 }
 .tunnel-exit-message .tunnel-exit-english {
   margin-top: 15px;
-  font-size: clamp(13px, 1.55vw, 18px);
+  font-size: clamp(15px, 1.8vw, 20px);
   font-weight: var(--type-regular);
   line-height: 1.5;
   color: #505050;
 }
-[data-exit-outside] :is(.tunnel-primary-nav,.tunnel-toolbar-drawer,.tunnel-interaction-hint,.entry-total) { display: none; }
+.compression-space-pane :is(.tunnel-primary-nav,.site-sidebar-trigger,.tunnel-toolbar-drawer,.tunnel-interaction-hint,.entry-total,.compression-tuning-panel) {
+  opacity: calc(1 - var(--exit-chrome-fade, 0));
+  filter: blur(calc(var(--exit-chrome-fade, 0) * 10px));
+  will-change: opacity, filter;
+}
+.compression-space-pane[data-exit-chrome-hidden] :is(.tunnel-primary-nav,.site-sidebar-trigger,.tunnel-toolbar-drawer,.tunnel-interaction-hint,.entry-total,.compression-tuning-panel),
+.compression-space-pane[data-exit-chrome-hidden] :is(.tunnel-primary-nav,.site-sidebar-trigger,.tunnel-toolbar-drawer) * {
+  pointer-events: none !important;
+}
+.compression-space-pane[data-exit-chrome-gone] :is(.tunnel-primary-nav,.site-sidebar-trigger,.tunnel-toolbar-drawer,.tunnel-interaction-hint,.entry-total,.compression-tuning-panel),
+.compression-space-pane[data-exit-outside] :is(.tunnel-primary-nav,.site-sidebar-trigger,.tunnel-toolbar-drawer,.tunnel-interaction-hint,.entry-total,.compression-tuning-panel),
+body:has(.compression-space-pane[data-exit-chrome-gone]) .site-sidebar-trigger,
+body:has(.compression-space-pane[data-exit-outside]) .site-sidebar-trigger {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body:has(.compression-space-pane[data-exit-chrome-hidden]) .site-sidebar-trigger {
+  pointer-events: none !important;
+}
 
 .tunnel-fifth-loading{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:#000;}
 .tunnel-fifth-loading .page-transition-animation img{animation-play-state:running;}

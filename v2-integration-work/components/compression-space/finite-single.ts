@@ -20,11 +20,11 @@ export function finiteRows(origin:number,l:Layout){
     const base=l.spacing*value.ordinarySpacing;
     return count<=1?length*k:base*k+(length-count*base)*k*(k-1)/(count*(count-1));
   };
-  for(let k=value.entranceRings;k>=1;k--)
-    rows.push(r.denseStart-distance(k,value.entranceRings,r.entranceLength));
-  for(let k=0;k<=DENSE_ZONE.lengthStations;k++)rows.push(r.denseStart+k*r.step);
-  for(let k=1;k<=value.exitRings;k++)
-    rows.push(r.denseEnd+distance(k,value.exitRings,r.exitLength));
+  for(let k=r.entranceRings;k>=1;k--)
+    rows.push(r.denseStart-distance(k,r.entranceRings,r.entranceLength));
+  for(let k=0;k<=r.lengthStations;k++)rows.push(r.denseStart+k*r.step);
+  for(let k=1;k<=r.exitRings;k++)
+    rows.push(r.denseEnd+distance(k,r.exitRings,r.exitLength));
   cache.set(anchor,rows);return rows;
 }
 

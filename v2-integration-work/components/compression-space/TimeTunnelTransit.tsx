@@ -6,9 +6,9 @@ import {FIFTH_SPACE} from './fifth-layout';
 import {TIME_TUNNEL,TRAVEL_DISTANCE,travelAt,ease,type PortalAnchor,type TransitState} from './time-tunnel';
 
 type Props={anchor:PortalAnchor;state:MutableRefObject<TransitState>;motion:MutableRefObject<Motion>;
-  root:MutableRefObject<HTMLDivElement|null>;onArrived:()=>void;onCovered:()=>void};
+  root:MutableRefObject<HTMLDivElement|null>;colors?:readonly THREE.Color[];onArrived:()=>void;onCovered:()=>void};
 
-export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,onCovered}:Props){
+export default function TimeTunnelTransit({anchor,state,motion,root,colors,onArrived,onCovered}:Props){
   const {camera,size}=useThree();
   const mesh=useRef<THREE.InstancedMesh>(null),elapsedClock=useRef(0);
   const covered=useRef(false),diagnosticAt=useRef(0);
@@ -31,7 +31,7 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
   },[]);
   const material=useMemo(()=>new THREE.MeshBasicMaterial({transparent:true,opacity:.88,side:THREE.DoubleSide,
     depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending}),[]);
-  const palette=useMemo(()=>TIME_TUNNEL.colors.map(c=>new THREE.Color(c)),[]);
+  const palette=useMemo(()=>colors&&colors.length?colors.map(c=>c.clone()):TIME_TUNNEL.colors.map(c=>new THREE.Color(c)),[colors]);
   const work=useMemo(()=>({dummy:new THREE.Object3D(),color:new THREE.Color(),corner:new THREE.Vector3()}),[]);
   useEffect(()=>()=>{geometry.dispose();material.dispose();},[geometry,material]);
 
@@ -91,8 +91,8 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
       const roll=i===0?0:warp*(.032*Math.sin(i*1.79)+.012*Math.cos(i*.43));
       const cx=i===0?gateX:gateX*axisWeight+warp*.16*Math.sin(i*.77);
       const cy=i===0?gateY:gateY*axisWeight+warp*.12*Math.cos(i*.63);
-      const colorAt=Math.max(0,Math.min(palette.length-1,near*(palette.length-1)));
-      const a=Math.floor(colorAt),b=Math.min(palette.length-1,a+1);
+      const pos=(i*.35)%palette.length;
+      const a=Math.floor(pos),b=(a+1)%palette.length;
       for(let trail=0;trail<3;trail++){
         const index=i*3+trail;
         work.dummy.position.set(cx,cy,rz-p.speed*TIME_TUNNEL.trailSeconds*trail);
@@ -100,7 +100,7 @@ export default function TimeTunnelTransit({anchor,state,motion,root,onArrived,on
         work.dummy.scale.set(width*(1+warp*.045*Math.sin(i*.91)),height*(1+warp*.035*Math.cos(i*.82)),1);
         work.dummy.updateMatrix();mesh.current.setMatrixAt(index,work.dummy.matrix);
         const strength=trail===0?1:warp*Math.min(1,p.speed/260)*(.20/trail);
-        work.color.copy(palette[a]).lerp(palette[b],colorAt-a).multiplyScalar(strength);
+        work.color.copy(palette[a]).lerp(palette[b],pos-a).multiplyScalar(strength);
         mesh.current.setColorAt(index,work.color);
       }
     }

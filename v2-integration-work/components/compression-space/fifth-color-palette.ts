@@ -75,6 +75,31 @@ const emphasisHues = [.036, .13, .55, .60, .76, .93];
 const hueDifference = (from: number, to: number) => THREE.MathUtils.euclideanModulo(to - from + .5, 1) - .5;
 const hsl = (color: THREE.Color) => color.getHSL({ h: 0, s: 0, l: 0 }, srgb);
 
+export function tunnelBandColorAt(family: ColorTunnelFamily, depth: number): THREE.Color {
+  const bands = tunnelBands[family];
+  const index = bands.findIndex(([end]) => depth <= end);
+  const safeIndex = index === -1 ? bands.length - 1 : index;
+  const [end, color] = bands[safeIndex];
+  const anchor = new THREE.Color(color);
+  const start = bands[safeIndex - 1]?.[0] ?? 0;
+  const next = bands[safeIndex + 1];
+  if (next) {
+    const amount = THREE.MathUtils.smoothstep(depth, start + (end - start) * (1 - style.bandTransition), end);
+    anchor.lerp(new THREE.Color(next[1]), amount);
+  }
+  return anchor;
+}
+
+// Extract representative vivid wireframe colors directly from tunnelBands so
+// the Fifth Space entry transit rings match the exact destination wireframe palette.
+export function fifthTransitPalette(): THREE.Color[] {
+  return [
+    '#fa8c66', '#f58c30', '#f8c849', '#677d64',
+    '#759f9d', '#468cac', '#dd3f82', '#bfdde0',
+    '#be4771', '#f6dda9',
+  ].map(hex => new THREE.Color(hex));
+}
+
 function frameVariation(family: ColorTunnelFamily, index: number) {
   const seed = Math.imul(families.indexOf(family) + 1, 0x9e3779b1) ^ index;
   const mixed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
@@ -83,16 +108,7 @@ function frameVariation(family: ColorTunnelFamily, index: number) {
 
 export function colorFrameStroke(family: ColorTunnelFamily, depth: number, localIndex: number,
   entryId: string, thumbnail: PhotoColorProfile): ColorStroke {
-  const bands = tunnelBands[family];
-  const index = bands.findIndex(([end]) => depth <= end);
-  const [end, color] = bands[index];
-  const anchor = new THREE.Color(color);
-  const start = bands[index - 1]?.[0] ?? 0;
-  const next = bands[index + 1];
-  if (next) {
-    const amount = THREE.MathUtils.smoothstep(depth, start + (end - start) * (1 - style.bandTransition), end);
-    anchor.lerp(new THREE.Color(next[1]), amount);
-  }
+  const anchor = tunnelBandColorAt(family, depth);
 
   const reference = hsl(anchor);
   const primary = hsl(photoColor(thumbnail.primary));

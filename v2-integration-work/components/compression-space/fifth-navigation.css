@@ -1,4 +1,4 @@
-.fifth-top-navigation{--nav-ink:#ddd;--nav-hover:#fff;--nav-line:rgba(255,255,255,.28);--nav-accent:var(--accent-orange,#fff200);position:absolute;z-index:12;top:30px;left:30px;right:30px;display:flex;align-items:center;justify-content:space-between;gap:24px;pointer-events:none;color:var(--nav-ink)}
+.fifth-top-navigation{--nav-ink:#ddd;--nav-hover:#fff;--nav-line:rgba(255,255,255,.28);--nav-accent:var(--accent-orange,#fff200);position:absolute;z-index:12;top:30px;left:84px;right:30px;display:flex;align-items:center;justify-content:space-between;gap:24px;pointer-events:none;color:var(--nav-ink)}
 .is-clue .fifth-top-navigation{--nav-ink:#333;--nav-hover:#000;--nav-line:rgba(0,0,0,.22)}
 .is-clue-night .fifth-top-navigation{--nav-ink:#ddd;--nav-hover:#fff;--nav-line:rgba(255,255,255,.28)}
 .fifth-view-tabs,.fifth-top-actions{display:flex;align-items:center;gap:24px;pointer-events:auto}
@@ -18,7 +18,7 @@
 .fifth-back-action svg{width:16px;height:16px;stroke-width:1.5}
 .fifth-archive-space .fifth-preview-controls{top:78px}
 @media(max-width:600px){
-  .fifth-top-navigation{top:16px;left:16px;right:16px;gap:12px}
+  .fifth-top-navigation{top:16px;left:68px;right:16px;gap:12px}
   .fifth-view-tabs{gap:12px}
   .fifth-view-tabs button{min-width:36px}
   .fifth-top-actions{margin-left:auto;gap:8px}

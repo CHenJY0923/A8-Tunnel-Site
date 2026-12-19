@@ -11,7 +11,7 @@ export const DEFAULT_TUNING: Tuning = {
   wallRowGap: 0.30, horizontalColumnGap: 0.33,
   spaceAspect: 0.85, verticalWallSpacing: 1.01, horizontalWallSpacing: 1.33,
   autoSpeed: 0.12,
-  photoScale: 1, photoRows: 2, ringSpacing: 0.5,
+  photoScale: 1, photoRows: 2, ringSpacing: 1,
 };
 export const TUNING_LIMITS = {
   layers: { min: 8, max: 96, step: 1 },
@@ -20,8 +20,11 @@ export const TUNING_LIMITS = {
   wallRowGap: { min: 0.08, max: 1.2, step: 0.01 },
   horizontalColumnGap: { min: 0.08, max: 1.1, step: 0.01 },
   spaceAspect: { min: 0.7, max: 1.4, step: 0.01 },
-  verticalWallSpacing: { min: 0.95, max: 1.8, step: 0.01 },
+  verticalWallSpacing: { min: 0.25, max: 1.8, step: 0.01 },
   horizontalWallSpacing: { min: 0.7, max: 1.8, step: 0.01 },
   autoSpeed: { min: 0.12, max: 3, step: 0.01 },
+  photoScale: { min: 0.25, max: 1.8, step: 0.05 },
+  photoRows: { min: 1, max: 6, step: 1 },
+  ringSpacing: { min: 0.05, max: 1, step: 0.01 },
   nearDepth: -3,
 } as const;

@@ -1,6 +1,9 @@
 import React, { lazy, Suspense, type ReactNode } from 'react';
 import PageTransition, { markTunnelSceneReady } from '../components/PageTransition';
 import ArchiveHeader from '../components/ArchiveHeader';
+import IntroOverlay from '../components/IntroOverlay';
+import { useSiteIntroOpen } from '../components/SiteSidebarNav';
+import { useTunnelNight } from '../components/tunnel-theme';
 import archive from '../src/data/archive.json';
 import {warmFifthPreviews} from '../components/compression-space/fifth-preview-cache';
 import '../globals.css';
@@ -10,7 +13,6 @@ import './preview-loading.css';
 // A failing homepage module must not prevent the search route from loading.
 const loadHome = () => import('./OpeningHome');
 const Home = lazy(loadHome);
-const OriginalHome = lazy(() => import('../components/TunnelExplorer'));
 const loadSearch = () => import('../components/ArchiveSearch');
 const Search = lazy(async () => {
   const [module] = await Promise.all([
@@ -22,7 +24,8 @@ const Search = lazy(async () => {
 const base = import.meta.env.BASE_URL;
 const pathOf = (url: URL) => url.pathname.replace(/\/+$/, '') + '/';
 const searchPath = base + 'search/';
-if (pathOf(new URL(location.href)) === searchPath) {
+const isSearchPath = (pathname: string) => pathname === searchPath || pathname.endsWith('/search/');
+if (isSearchPath(pathOf(new URL(location.href)))) {
   document.documentElement.dataset.pageTransition = 'active';
 }
 
@@ -55,13 +58,14 @@ class RouteErrorBoundary extends React.Component<{ children: ReactNode }, { fail
 
 export default function PreviewApp() {
   const [url,setUrl] = React.useState(() => new URL(location.href));
-  const [enterTunnel] = React.useState(() => pathOf(url)===searchPath);
-  const [visitedHome,setVisitedHome] = React.useState(() => pathOf(url)===base);
+  const [enterTunnel] = React.useState(() => isSearchPath(pathOf(url)));
+  const [visitedHome,setVisitedHome] = React.useState(() => !isSearchPath(pathOf(url)));
   const pathname = pathOf(url);
-  const showHome = pathname===base;
+  const search = isSearchPath(pathname);
+  const showHome = !search;
 
   React.useEffect(() => {
-    if(pathname!==searchPath||visitedHome)return;
+    if(!search||visitedHome)return;
     let idle = 0;
     const warm=()=>{void loadHome().then(module=>module.warmTunnelHome()).catch(()=>{});};
     const prepare=()=>{idle=window.setTimeout(warm,80);};
@@ -77,9 +81,9 @@ export default function PreviewApp() {
       const root = document.documentElement;
       delete root.dataset.tunnelSceneReady;
       root.dataset.pageTransition = 'active';
-      const returning=pathOf(target)===base;
+      const returning=!isSearchPath(pathOf(target));
       if (returning) void loadHome().catch(() => {});
-      else if (pathOf(target) === searchPath) void loadSearch().catch(() => {});
+      else void loadSearch().catch(() => {});
       cancelAnimationFrame(frame);
       clearTimeout(returnLimit);
       if (returning) returnLimit=window.setTimeout(()=>delete root.dataset.pageTransition,2450);
@@ -100,10 +104,11 @@ export default function PreviewApp() {
       if (!link || link.target || link.hasAttribute('download')) return;
       const target = new URL(link.href);
       const current = pathOf(new URL(location.href));
-      if (target.origin !== location.origin || current === pathOf(target) ||
-          ![base,searchPath].includes(current) || ![base,searchPath].includes(pathOf(target))) return;
+      const targetIsSearch = isSearchPath(pathOf(target));
+      const currentIsSearch = isSearchPath(current);
+      if (target.origin !== location.origin || targetIsSearch === currentIsSearch) return;
       event.preventDefault();
-      if (pathOf(target) === searchPath) target.pathname = searchPath;
+      target.pathname = targetIsSearch ? searchPath : base;
       navigate(target,true);
     };
     const pop = () => navigate(new URL(location.href),false);
@@ -116,21 +121,26 @@ export default function PreviewApp() {
       window.removeEventListener('popstate',pop);
     };
   },[]);
+  const introOpen = useSiteIntroOpen();
+  const night = useTunnelNight(true);
   const params = url.searchParams;
   const values = (key:string) => params.get(key)?.split(',').filter(Boolean) ?? [];
-  const search = pathname === searchPath;
   const fallback = document.documentElement.dataset.pageTransition==='active'?null:<RouteLoading />;
   return <><PageTransition /><RouteErrorBoundary>
-    {visitedHome&&<div className="preview-home-route" inert={!showHome||undefined} aria-hidden={!showHome||undefined}>
-      <Suspense fallback={showHome&&!enterTunnel?fallback:null}>
-        <Home archive={archive} enterTunnel={enterTunnel} routeActive={showHome} />
-      </Suspense>
-    </div>}
-    {search&&<Suspense fallback={fallback}>
-      <Search archive={archive} initialQuery={params.get('q') ?? ''}
-        initialFilters={{ types: values('type'), functions: values('function'),
-          tunnelTypes: values('tunnelTypes'), tags: values('tags') }} />
-    </Suspense>}
-    {!search&&!showHome&&<Suspense fallback={fallback}><OriginalHome archive={archive} /></Suspense>}
+    <div className="preview-route-shell" data-theme={night ? 'night' : 'day'}>
+      <div className={`preview-route-stage${introOpen ? ' is-intro-open' : ''}`} inert={introOpen || undefined}>
+        {visitedHome&&<div className="preview-home-route" inert={!showHome||undefined} aria-hidden={!showHome||undefined}>
+          <Suspense fallback={showHome&&!enterTunnel?fallback:null}>
+            <Home archive={archive} enterTunnel={enterTunnel} routeActive={showHome} />
+          </Suspense>
+        </div>}
+        {search&&<Suspense fallback={fallback}>
+          <Search archive={archive} initialQuery={params.get('q') ?? ''}
+            initialFilters={{ types: values('type'), functions: values('function'),
+              tunnelTypes: values('tunnelTypes'), tags: values('tags') }} />
+        </Suspense>}
+      </div>
+    </div>
+    <IntroOverlay />
   </RouteErrorBoundary></>;
 }

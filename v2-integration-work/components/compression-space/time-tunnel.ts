@@ -8,7 +8,7 @@ export type TransitState={active:boolean;elapsed:number;stage:'entering'|'accele
 export const TIME_TUNNEL={duration:1.2,gateDistance:8,ringSpacing:2.65,lastRingZ:25,
   width:7.8,height:5.2,trailSeconds:.007,
   speedKnots:[[0,0],[.18,50],[.42,260],[.62,245],[.80,55],[1.02,12],[1.2,0]],
-  colors:['#fff200','#fff200','#7e42ff','#345cff','#20ded6','#c2fff1']} as const;
+  colors:['#d57a66','#e8b970','#7d9e68','#5b999c','#5f98dc','#8e69a8','#e8e2d0','#72767c']} as const;
 export const ease=(value:number)=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
 export function travelAt(seconds:number){
   const t=Math.max(0,Math.min(TIME_TUNNEL.duration,seconds));

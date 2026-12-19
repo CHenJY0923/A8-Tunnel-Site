@@ -30,10 +30,16 @@ export function passageView(progress: number, join: number, remaining: number) {
   const cameraTravel = progress * (join + TUNNEL_LENGTH + OUTSIDE_LENGTH);
   const distanceInside = cameraTravel - join - remaining;
   const distanceOutside = distanceInside - TUNNEL_LENGTH;
+  const galleryOpacity = 1 - THREE.MathUtils.smoothstep(progress, .01, .24);
+  const tunnelOpacity = THREE.MathUtils.smoothstep(progress, .008, .20);
+  const chromeFade = THREE.MathUtils.smoothstep(progress, .008, .15);
   return {
     cameraTravel,
     distanceInside,
     distanceOutside,
+    galleryOpacity,
+    tunnelOpacity,
+    chromeFade,
     sky: THREE.MathUtils.smoothstep(distanceInside, TUNNEL_LENGTH * .36, TUNNEL_LENGTH * .86),
     text: THREE.MathUtils.smoothstep(distanceOutside, .9, 6.8),
   };
@@ -60,7 +66,7 @@ const vertex = [
 ].join('\n');
 
 const fragment = [
-  'uniform float uInside, uNight;',
+  'uniform float uInside, uNight, uOpacity;',
   'varying vec3 vSurface;',
   'varying float vFloor;',
   'vec3 wallPalette(float phase) {',
@@ -71,17 +77,19 @@ const fragment = [
   // The stripes are anchored on the tunnel surface. At the wall they pass
   // the camera and the stripes at the far opening stay in perspective.
   '  float phase=fract(station * .295);',
-  '  float colour=smoothstep(0.0, 13.0, station)*smoothstep(0.0, 15.5, uInside);',
+  '  float colour=smoothstep(0.0, 12.0, station)*smoothstep(-3.0, 13.5, uInside);',
   '  float openingLight=smoothstep(11.0, 26.0, uInside);',
   '  float rim=exp(-(32.0-station)*.38)*openingLight;',
   '  float depthLit=mix(.47, .83, smoothstep(2.0, 30.0, station));',
-  '  vec3 neutral=mix(vec3(.72),vec3(.028),uNight)*mix(1.0,.78,vFloor);',
+  '  vec3 neutral=mix(vec3(.72),vec3(.012),uNight)*mix(1.0,.82,vFloor);',
   '  float nearShade=mix(.38,1.0,smoothstep(1.3,12.5,station-uInside));',
   '  vec3 pigment=wallPalette(phase)*depthLit*nearShade*mix(1.0,.42,vFloor);',
   '  vec3 surface=mix(neutral,pigment,colour);',
   '  surface=mix(surface,vec3(1.0, .93, .82),rim*.82);',
   '  float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;',
-  '  gl_FragColor=vec4(max(vec3(0.0),surface+grain*.015*colour),1.0);',
+  '  float mouthFeather=smoothstep(0.0, 5.5, station);',
+  '  float alpha=uOpacity*mix(mouthFeather, 1.0, smoothstep(2.0, 10.0, uInside));',
+  '  gl_FragColor=vec4(max(vec3(0.0),surface+grain*.015*colour),alpha);',
   '  #include <colorspace_fragment>',
   '}',
 ].join('\n');
@@ -120,19 +128,22 @@ export function createTunnelExit(halfWidth: number, halfHeight: number) {
   geometry.setIndex(triangles);
   const material = new THREE.ShaderMaterial({
     vertexShader:vertex, fragmentShader:fragment, side:THREE.DoubleSide,
-    uniforms:{uInside:{value:0},uNight:{value:1}},
-    toneMapped:false,
+    uniforms:{uInside:{value:0},uNight:{value:1},uOpacity:{value:0}},
+    transparent:true, depthWrite:false, toneMapped:false,
   });
   const mesh = new THREE.Mesh(geometry,material);
   mesh.visible = false;
+  mesh.renderOrder = -5;
   mesh.raycast = () => {};
   return {
     mesh,
-    position(join: number, distanceInside: number, night: number, visible: boolean) {
+    position(join: number, distanceInside: number, night: number, opacity: number, visible: boolean) {
       mesh.position.z=-join;
-      mesh.visible=visible;
+      mesh.visible=visible && opacity > 0.001;
       material.uniforms.uInside.value=distanceInside;
       material.uniforms.uNight.value=night;
+      material.uniforms.uOpacity.value=opacity;
+      material.depthWrite=opacity>=0.999;
     },
     dispose() {
       geometry.dispose();

@@ -7,12 +7,12 @@ import {DEFAULT_SINGLE_TUNING,ORDINARY_REFERENCE_RINGS} from './single-tuning';
 export const DENSE_ZONE = {
   startStation: 2,
   lengthStations: 14,
-  surfaceOffset: 0.008,
-  surfaceLayerGap: 0.0012,
+  surfaceOffset: 0.02,
+  surfaceLayerGap: 0.005,
   smallScale: 0.84,
   largeScale: 1.20,
-  crossScatter: 0.56,
-  depthScatter: 0.16,
+  crossScatter: 0.78,
+  depthScatter: 0.24,
   readingSpacing: 4,
   peakDepth: 1,
   peakPlateauRows: 0.08,
@@ -24,12 +24,22 @@ export type DenseTrack = Track & {denseDepth:number; normalDepth:number; denseOr
 export function denseSection(origin:number,l:Layout){
   const value=l.single??DEFAULT_SINGLE_TUNING;
   const start=Math.floor(origin/l.spacing)*l.spacing;
-  const lead=l.intake+(DENSE_ZONE.startStation+0.45)*l.spacing;
-  const entranceLength=lead*value.entranceRings/ORDINARY_REFERENCE_RINGS*value.ordinarySpacing;
-  const exitLength=lead*value.exitRings/ORDINARY_REFERENCE_RINGS*value.ordinarySpacing;
+  const ringScale=l.ringSpacing??1;
+  const baseSpacing=l.span/l.layers;
+  const lead=(l.intake+(DENSE_ZONE.startStation+0.45)*baseSpacing)*ringScale;
+  const entranceRings=value.entranceRings===0?0
+    :ringScale>=0.999?value.entranceRings
+    :Math.min(24,Math.max(value.entranceRings,Math.round(value.entranceRings/Math.max(0.25,ringScale))));
+  const lengthStations=ringScale>=0.999?DENSE_ZONE.lengthStations
+    :Math.min(26,Math.max(DENSE_ZONE.lengthStations,Math.round(DENSE_ZONE.lengthStations/Math.max(0.5,ringScale))));
+  const exitRings=value.exitRings===0?0
+    :ringScale>=0.999?value.exitRings
+    :Math.min(12,Math.max(value.exitRings,Math.round(value.exitRings/Math.max(0.33,ringScale))));
+  const entranceLength=lead*entranceRings/ORDINARY_REFERENCE_RINGS*value.ordinarySpacing;
+  const exitLength=lead*exitRings/ORDINARY_REFERENCE_RINGS*value.ordinarySpacing;
   const step=l.spacing*value.denseSpacing;
-  const denseStart=start+entranceLength,denseEnd=denseStart+DENSE_ZONE.lengthStations*step;
-  return {start,denseStart,denseEnd,end:denseEnd+exitLength,step,entranceLength,exitLength};
+  const denseStart=start+entranceLength,denseEnd=denseStart+lengthStations*step;
+  return {start,denseStart,denseEnd,end:denseEnd+exitLength,step,entranceLength,exitLength,entranceRings,lengthStations,exitRings};
 }
 
 export function screenEdgeDepth(l:Layout) {
@@ -86,7 +96,7 @@ export function makeDenseTracks(entries:Case[],l:Layout,origin=0):DenseTrack[] {
     [1,0],[1,1],
   ] as const;
   const inserted=DENSE_ZONE.readingSpacing-1;
-  const perLane=DENSE_ZONE.lengthStations*inserted;
+  const perLane=section.lengthStations*inserted;
   return lanes.flatMap(([side,slot],lane)=>
     Array.from({length:perLane},(_,index)=>{
       const station=Math.floor(index/inserted);
@@ -95,7 +105,7 @@ export function makeDenseTracks(entries:Case[],l:Layout,origin=0):DenseTrack[] {
       const large=hash(lane*31+station*17+phase*11)>0.4;
       const sizeVariation=0.85+hash(order*3+5)*0.30;
       const depthJitter=(hash(order*3+7)*2-1)*DENSE_ZONE.depthScatter;
-      const fraction=(station+(phase+1)/DENSE_ZONE.readingSpacing)/DENSE_ZONE.lengthStations;
+      const fraction=(station+(phase+1)/DENSE_ZONE.readingSpacing)/section.lengthStations;
       let band=0;
       for(let i=1;i<catalogue.fractions.length;i++)if(fraction>=catalogue.fractions[i])band=i;
       const length=section.denseEnd-section.denseStart;

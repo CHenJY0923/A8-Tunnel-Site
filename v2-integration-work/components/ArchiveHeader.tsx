@@ -6,10 +6,10 @@ export default function ArchiveHeader({ active }: {
 }) {
   return (
     <header className="archive-header">
-      <h1><a href="/A8-Tunnel-Site/">TUNNEL ARCHIVE　隧道档案</a></h1>
+      <h1><a href={import.meta.env.BASE_URL}>TUNNEL ARCHIVE　隧道档案</a></h1>
       <nav aria-label="一级导航">
         {items.map((item) => {
-          const href = item === '首页' ? '/A8-Tunnel-Site/' : '/A8-Tunnel-Site/search';
+          const href = item === '首页' ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + 'search/';
           const className = item === active ? 'active' : undefined;
           return (
             <a key={item} href={href} className={className} aria-current={item === active ? 'page' : undefined}>

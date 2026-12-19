@@ -10,6 +10,7 @@ import {cachedFifthPreview,loadTunnelPreview} from './compression-space/fifth-pr
 import './search-controls.css';
 import ArchiveDetailContent from './ArchiveDetailContent';
 import {setTunnelNight,useTunnelNight} from './tunnel-theme';
+import SiteSidebarNav from './SiteSidebarNav';
 import { archiveDisplayTitle } from './archive-display-title';
 import { CaseLinks, buildRelations, type CaseRelations } from './CaseLinks';
 import SceneReady, { SceneAssetReady } from './SceneReady';
@@ -1514,10 +1515,11 @@ export default function ArchiveSearch({
 
   return (
     <main data-theme={night?"night":"day"} data-layout={layout.mode} className={`search-app state-${browseReady ? 'sphereBrowsing' : state}`}>
+      <SiteSidebarNav active="search" />
       <button type="button" className="search-theme" aria-pressed={night}
         aria-label={night?'切换到白天模式':'切换到黑夜模式'} title={night?'白天模式':'黑夜模式'}
         onClick={()=>setTunnelNight(!night)}>{night?<Moon/>:<Sun/>}</button>
-      <a className="search-return" href="/A8-Tunnel-Site/" aria-label="返回隧道"><ArrowLeft aria-hidden="true"/><span>返回隧道</span></a>
+      <a className="search-return" href={import.meta.env.BASE_URL} aria-label="返回隧道"><ArrowLeft aria-hidden="true"/><span>返回隧道</span></a>
       <div className="search-stage" onPointerDown={handlePointerDown} onWheel={handleWheel}>
         <Canvas frameloop="demand" onCreated={root=>{wake.current=()=>root.invalidate();}} camera={{ position: [0, 0, 0], fov: CAMERA_FOV, near: 0.05, far: 260 }} dpr={[1, 1.2]} gl={{ alpha: true, antialias: true }}>
           <SearchCameraController

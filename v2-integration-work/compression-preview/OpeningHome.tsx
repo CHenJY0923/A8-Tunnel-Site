@@ -20,11 +20,21 @@ export default function OpeningHome({archive,routeActive=true,enterTunnel=false}
    delete document.documentElement.dataset.pageTransition;
    let live = true;
    let frame = 0;
-   void preloadHomePhotos().catch(() => {});
-   void loadHome().then(() => {
-     if (live) frame = requestAnimationFrame(() => startTransition(() => setLoadScene(true)));
-   }).catch(() => {});
-   return () => { live = false; cancelAnimationFrame(frame); };
+   let timer = 0;
+   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   // Defer heavy Three.js evaluation and WebGL mount until after the full
+   // opening title choreography (reveal + hold + split) finishes, keeping the
+   // flowing rainbow background locked at 60fps. Clicking early enters immediately.
+   const beginPreload = () => {
+     if (!live) return;
+     void preloadHomePhotos().catch(() => {});
+     void loadHome().then(() => {
+       if (live) frame = requestAnimationFrame(() => startTransition(() => setLoadScene(true)));
+     }).catch(() => {});
+   };
+   if (reduced) beginPreload();
+   else timer = window.setTimeout(beginPreload, 4650);
+   return () => { live = false; clearTimeout(timer); cancelAnimationFrame(frame); };
  }, [resuming]);
 
  const [opening, setOpening] = useState(!resuming);

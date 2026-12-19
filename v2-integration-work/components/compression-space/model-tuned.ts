@@ -134,7 +134,8 @@ export function layout(width: number, height: number, tuning: Tuning = DEFAULT_T
   const nearDepth = TUNING_LIMITS.nearDepth;
   const farDepth = Math.max(requestedDepth, intake + SPACE.wallWidth * 2);
   const span = farDepth - nearDepth;
-  const spacing = span / layers * (tuning.ringSpacing ?? DEFAULT_TUNING.ringSpacing);
+  const ringSpacing = Math.max(TUNING_LIMITS.ringSpacing.min, Math.min(TUNING_LIMITS.ringSpacing.max, tuning.ringSpacing ?? DEFAULT_TUNING.ringSpacing));
+  const spacing = span / layers * ringSpacing;
   // One edge follows the bend to the block; the other then follows it in.
   // The whole sheet therefore travels a full width plus the bend, instead
   // of collapsing its entire width during the edge's short trip to the block.
@@ -145,12 +146,13 @@ export function layout(width: number, height: number, tuning: Tuning = DEFAULT_T
     (turnEnd + blockWidth/2 + SPACE.wallWidth) / spacing);
   const compressedSpan = SPACE.capacity + 2*(SPACE.foldDuration - foldDuration);
   const compressedStripWidth = blockWidth / compressedSpan;
+  const photoScale = Math.max(TUNING_LIMITS.photoScale.min, Math.min(TUNING_LIMITS.photoScale.max, tuning.photoScale ?? DEFAULT_TUNING.photoScale));
+  const photoRows = Math.max(TUNING_LIMITS.photoRows.min, Math.min(TUNING_LIMITS.photoRows.max, Math.round(tuning.photoRows ?? DEFAULT_TUNING.photoRows)));
   return { focal, axisOffset, viewWidth, intake, blockDepth, blockWidth, borderX,
     radius, arcLength, turnEnd, arcRise, beta, wallAngle, blockHeight, blockRowY,
     blockScale:scale, rowY, wallX, horizontalY, horizontalWidth, horizontalColumnX,
     spaceAspect, verticalWallSpacing, horizontalWallSpacing,
-    fov, layers, nearDepth, farDepth, span, spacing,
-    photoScale: tuning.photoScale ?? 1, photoRows: tuning.photoRows ?? 2,
+    fov, layers, nearDepth, farDepth, span, spacing, photoScale, photoRows, ringSpacing,
     foldDuration, compressedSpan, compressedStripWidth };
 }
 
